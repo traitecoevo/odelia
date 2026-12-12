@@ -42,7 +42,10 @@ namespace ode {
 // averages the error over components, so a caller whose state is large and
 // whose error sits in a few components gets a looser per-component bound than
 // the same tolerance gives under gsl, and should tighten it. Rejection of a
-// non-finite estimate and reject_step() are the same under both.
+// non-finite estimate and reject_step() are the same under both. Under either
+// rule the solver adjusts a step whose error a substepped subsystem's coupling
+// sets with an order and stabilisation of its own
+// (SubsystemSubsteps::coupling_error_order).
 enum class Controller { gsl, hairer };
 
 struct OdeControl {
@@ -220,9 +223,17 @@ struct OdeControl {
                           const state_type &dydt,
                           std::span<const double> tolerance_scales = {})
   {
+    return adjust_step_size_at(ord, stabilisation, step_size,
+                               error_ratio(dim, step_size, y, yerr, dydt,
+                                           tolerance_scales));
+  }
+
+  // The rule on a step whose error ratio error_ratio() gave as `rmax`, for an
+  // estimate of order `ord`, with `beta` in place of `stabilisation`.
+  double adjust_step_size_at(size_t ord, double beta, double step_size,
+                             double rmax)
+  {
     const double S = 0.9;
-    const double rmax = error_ratio(dim, step_size, y, yerr, dydt,
-                                    tolerance_scales);
 
     if (!std::isfinite(rmax))
     {
@@ -230,7 +241,7 @@ struct OdeControl {
     }
     else if (controller == Controller::hairer)
     {
-      step_size = adjust_step_size_hairer(ord, step_size, rmax);
+      step_size = adjust_step_size_hairer(ord, beta, step_size, rmax);
     }
     else if (rmax > 1.1)
     {
@@ -279,9 +290,10 @@ struct OdeControl {
     return step_size;
   }
 
-  // Hairer's rule, see Controller. `last_rejected` and `ratio_prev` carry its
-  // memory from one call to the next.
-  double adjust_step_size_hairer(size_t ord, double step_size, double rmax)
+  // Hairer's rule, see Controller, with stabilisation `beta`. `last_rejected`
+  // and `ratio_prev` carry its memory from one call to the next.
+  double adjust_step_size_hairer(size_t ord, double beta, double step_size,
+                                 double rmax)
   {
     const double S = 0.9;
     double r = rmax > 0.0 ? S / pow(rmax, 1.0 / ord) : 5.0;
@@ -304,10 +316,9 @@ struct OdeControl {
       last_rejected = true;
       return step_size;
     }
-    if (stabilisation > 0.0 && rmax > 0.0)
+    if (beta > 0.0 && rmax > 0.0)
     {
-      r = S * pow(rmax, -(1.0 / ord - 0.75 * stabilisation)) *
-        pow(ratio_prev, stabilisation);
+      r = S * pow(rmax, -(1.0 / ord - 0.75 * beta)) * pow(ratio_prev, beta);
     }
     ratio_prev = std::max(rmax, 1e-4);
     if (r > 5.0) r = 5.0;
