@@ -11,6 +11,7 @@
 #include <odelia/ode_step_dopri.hpp>
 #include <odelia/root_find.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -274,9 +275,9 @@ private:
   // The order and the stabilisation the step-size rule adjusts the attempt of
   // size h just taken with: the stepper's and the control's, or, where the
   // attempt substepped the subsystem and its coupling error, in the control's
-  // norm, exceeds the rest's error, coupling_error_order and
-  // coupling_error_stabilisation. The rule's memory of the last accepted ratio
-  // is the whole step's either way.
+  // norm, exceeds the rest's error, coupling_error_order and the larger of the
+  // control's stabilisation and coupling_error_stabilisation. The rule's memory
+  // of the last accepted ratio is the whole step's either way.
   std::pair<size_t, double>
   step_size_rule(const System& system, double h, bool substepped,
                  std::span<const double> tolerance_scales) const;
@@ -1166,9 +1167,11 @@ std::pair<size_t, double> SolverInternal<System>::step_size_rule(
       const auto [rest, coupling] = subsystem_error_ratios(
         system, h, [&](size_t q) { return yerr[first + q]; }, tolerance_scales);
       if (coupling > rest) {
-        return explicit_stepper([](const auto& s) {
-          return std::pair<size_t, double>(s.coupling_error_order,
-                                           s.coupling_error_stabilisation);
+        return explicit_stepper([&](const auto& s) {
+          return std::pair<size_t, double>(
+            s.coupling_error_order,
+            std::max(control.get_stabilisation(),
+                     s.coupling_error_stabilisation));
         });
       }
     }
