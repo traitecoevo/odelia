@@ -27,10 +27,29 @@
 // extrapolated along their slope over the step before, whose values at the stage
 // fractions the stages read, and a corrector under the line from the inputs at
 // the start to those the stage at t + h computed, whose end is the step's. The
-// error on the subsystem is the larger of the gap between the two and the
-// stages' inputs' defect against the corrector's line, so it shrinks with the
-// square of the step where the stepper's own shrinks with the fifth power: a
-// plain step is cheaper where the subsystem is not stiff.
+// error on the subsystem, its coupling error, is the larger of the gap between
+// the two, weighed by coupling_gap_weight, and the stages' inputs' defect
+// against the corrector's line. Inputs that curve, as u0 + u' t + u'' t^2 / 2,
+// miss the corrector's line by h^3 u'' / 12 summed over the step, and miss the
+// predictor's, along a backward difference over a step before of the same
+// size, by 5 h^3 u'' / 12 the other way. The gap, h^3 u'' / 2, is then six
+// times the corrector's own miss, and more where the step is shorter than the
+// one before, as on a retry. The coupling error shrinks with the square or the
+// cube of the step where the stepper's own shrinks with the fifth power: a
+// plain step is cheaper where the subsystem is not stiff, and the solver
+// adjusts a step whose error the coupling error sets as one of
+// coupling_error_order.
+//
+// The weight is the corrector's own miss where the inputs do not depend on the
+// subsystem's state. Where they do, as uptake from a store does, the inputs at
+// the stage at t + h are read at the predictor's end, so the corrector's line
+// carries the predictor's miss, and the coupling error can understate the
+// error of the subsystem the step keeps by two or three times, and by more
+// where the gap passes near zero. The rest of the state is integrated through
+// stages that read the predictor, and the stepper's error on it sees little or
+// none of the predictor's miss: the coupling error is all that bounds it there.
+// Where the coupling is strong, a System tightens its subsystem's tolerance
+// with tolerance_scales (ScalesTolerances).
 
 #include <algorithm>
 #include <array>
@@ -51,6 +70,17 @@ class SubsystemSubsteps {
 public:
   using value_type = typename System::value_type;
   using state_type = std::vector<value_type>;
+
+  // The gap's weight in the coupling error: the corrector's miss over the gap
+  // where the step is the size of the one before.
+  static constexpr double coupling_gap_weight = 1.0 / 6.0;
+  // The order the step-size rule takes in place of the stepper's, and the
+  // least stabilisation it takes, on a step whose error the coupling error
+  // sets: a control's larger stabilisation stands. Under gsl the order sets
+  // both exponents, -1/3 to shrink and -1/4 to grow, and the stabilisation is
+  // not read.
+  static constexpr std::size_t coupling_error_order = 3;
+  static constexpr double coupling_error_stabilisation = 0.04;
 
   // How stiff the System's subsystem is at the end of the last step: its rates'
   // change over its state's change, from the stage at t + h to the end. Two
@@ -333,9 +363,10 @@ std::vector<double> SubsystemSubsteps<Stepper, System>::take_substepped_step(
   self().step_end(y0, k, h, y_end);
   std::copy(end.begin(), end.end(), y_end.begin() + first);
 
-  // Error, at double: how far the corrector ends from the predictor, or how far
-  // the stages' inputs stray from the corrector's line, weighed as step_end
-  // weighs the stages, whichever is larger.
+  // Error, at double: how far the corrector ends from the predictor, weighed by
+  // coupling_gap_weight, or how far the stages' inputs stray from the
+  // corrector's line, weighed as step_end weighs the stages, whichever is
+  // larger.
   std::vector<double> error;
   if constexpr (std::same_as<S, double>) {
     const std::vector<S>& predicted_end = predicted_at(1.0);
@@ -358,7 +389,8 @@ std::vector<double> SubsystemSubsteps<Stepper, System>::take_substepped_step(
       }
     }
     for (std::size_t q = 0; q < subsystem.size; ++q) {
-      error[q] = std::max(std::abs(end[q] - predicted_end[q]), error[q]);
+      error[q] = std::max(coupling_gap_weight * std::abs(end[q] - predicted_end[q]),
+                          error[q]);
     }
   }
   return error;

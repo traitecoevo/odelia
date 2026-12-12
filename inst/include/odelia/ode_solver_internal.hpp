@@ -11,6 +11,7 @@
 #include <odelia/ode_step_dopri.hpp>
 #include <odelia/root_find.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -257,16 +258,38 @@ private:
   // the rest's, and would have been smaller as the coupling error of
   // substepping -- the one the step measured where it substepped, and otherwise
   // half the step times how far the inputs at t + h missed the line along the
-  // input slope. Under the gsl rule's max norm that is the stepper's error on
-  // the subsystem exceeding both the rest's and the coupling error; under the
-  // hairer rule's RMS, the sums of squares compare, so a subsystem of a few
-  // components among many sets the step only where its error is large enough
-  // to. Each part is read at the levels the step's `tolerance_scales` scaled.
-  // False under the implicit steppers, which measure none of these.
+  // input slope. That is the gap where the subsystem moves with its inputs one
+  // for one, unweighed: it stands in for the larger of the weighed gap and the
+  // defect, which it does not estimate, so a step substeps only where the
+  // stepper's own error clears the most substepping could carry. Under the gsl
+  // rule's max norm that is the stepper's error on the subsystem exceeding both
+  // the rest's and the coupling error; under the hairer rule's RMS, the sums of
+  // squares compare, so a subsystem of a few components among many sets the
+  // step only where its error is large enough to. Each part is read at the
+  // levels the step's `tolerance_scales` scaled. False under the implicit
+  // steppers, which measure none of these.
   bool subsystem_error_sets_step(const System& system, const state_type& u0,
                                  const std::vector<double>& input_slope,
                                  double h, bool substepped,
                                  std::span<const double> tolerance_scales) const;
+  // The order and the stabilisation the step-size rule adjusts the attempt of
+  // size h just taken with: the stepper's and the control's, or, where the
+  // attempt substepped the subsystem and its coupling error, in the control's
+  // norm, exceeds the rest's error, coupling_error_order and the larger of the
+  // control's stabilisation and coupling_error_stabilisation. The rule's memory
+  // of the last accepted ratio is the whole step's either way.
+  std::pair<size_t, double>
+  step_size_rule(const System& system, double h, bool substepped,
+                 std::span<const double> tolerance_scales) const;
+  // The control's error ratios for the attempt of size h just taken, at the
+  // levels `tolerance_scales` scale, of its error off the subsystem's rows, and
+  // of `part(q)` on the subsystem's row q: each part on its own, the other's
+  // rows zero, as a zero row is nothing to a max and nothing to a sum of
+  // squares.
+  template <class Part>
+  std::pair<double, double>
+  subsystem_error_ratios(const System& system, double h, Part&& part,
+                         std::span<const double> tolerance_scales) const;
   bool spans_subsystem_knot(const System& system, double step_end) const;
   void refuse_substeps_under_rosenbrock(const subsystem_substeps* substeps) const {
     if (substeps != nullptr && is_rosenbrock(method)) {
@@ -827,9 +850,13 @@ void SolverInternal<System>::step(System& system) {
       // form: reject on the strength of the throw alone.
       step_size_next = control.reject_step(step_size);
     } else {
-      step_size_next =
-        control.adjust_step_size(size, stepper_order(), step_size,
-			         y, yerr, dydt_out, tolerance_scales);
+      const auto [order, stabilisation] =
+        step_size_rule(system, step_size, substeps.has_value(),
+                       tolerance_scales);
+      step_size_next = control.adjust_step_size_at(
+        order, stabilisation, step_size,
+        control.error_ratio(size, step_size, y, yerr, dydt_out,
+                            tolerance_scales));
       if (!state_valid(system, y)) {
         invalid = true;
         invalid_reason = "ode_state_valid() refused the state after the step";
@@ -1116,23 +1143,57 @@ bool SolverInternal<System>::subsystem_error_sets_step(
   if (is_rosenbrock(method)) {
     return false;
   }
-  const auto [first, n] = system.subsystem();
-  // Each part of the error on its own, the other's rows zero: a zero row is
-  // nothing to a max and nothing to a sum of squares.
-  state_type rest = yerr, own(y.size(), 0.0), coupling(y.size(), 0.0);
-  explicit_stepper([&](const auto& s) {
-    for (size_t q = 0; q < n; ++q) {
-      rest[first + q] = 0.0;
-      own[first + q] = s.subsystem_own_error[q];
-      coupling[first + q] = substepped ? yerr[first + q] : 0.5 * h *
-        (s.inputs_at_last_stage[q] - u0[q] - h * input_slope[q]);
-    }
+  const size_t first = system.subsystem().first;
+  return explicit_stepper([&](const auto& s) {
+    const auto [rest, own] = subsystem_error_ratios(
+      system, h, [&](size_t q) { return s.subsystem_own_error[q]; },
+      tolerance_scales);
+    const double coupling = subsystem_error_ratios(
+      system, h, [&](size_t q) {
+        return substepped ? yerr[first + q] : 0.5 * h *
+          (s.inputs_at_last_stage[q] - u0[q] - h * input_slope[q]);
+      }, tolerance_scales).second;
+    return own > rest && own > coupling;
   });
+}
+
+template <class System>
+std::pair<size_t, double> SolverInternal<System>::step_size_rule(
+    const System& system, double h, bool substepped,
+    std::span<const double> tolerance_scales) const {
+  if constexpr (HasSubsystem<System>) {
+    if (substepped) {
+      const size_t first = system.subsystem().first;
+      const auto [rest, coupling] = subsystem_error_ratios(
+        system, h, [&](size_t q) { return yerr[first + q]; }, tolerance_scales);
+      if (coupling > rest) {
+        return explicit_stepper([&](const auto& s) {
+          return std::pair<size_t, double>(
+            s.coupling_error_order,
+            std::max(control.get_stabilisation(),
+                     s.coupling_error_stabilisation));
+        });
+      }
+    }
+  }
+  return {stepper_order(), control.get_stabilisation()};
+}
+
+template <class System>
+template <class Part>
+std::pair<double, double> SolverInternal<System>::subsystem_error_ratios(
+    const System& system, double h, Part&& part,
+    std::span<const double> tolerance_scales) const {
+  const auto [first, n] = system.subsystem();
+  state_type rest = yerr, on_subsystem(y.size(), 0.0);
+  for (size_t q = 0; q < n; ++q) {
+    rest[first + q] = 0.0;
+    on_subsystem[first + q] = part(q);
+  }
   const auto ratio = [&](const state_type& err) {
     return control.error_ratio(y.size(), h, y, err, dydt_out, tolerance_scales);
   };
-  const double own_ratio = ratio(own);
-  return own_ratio > ratio(rest) && own_ratio > ratio(coupling);
+  return {ratio(rest), ratio(on_subsystem)};
 }
 
 template <class System>

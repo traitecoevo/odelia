@@ -282,6 +282,7 @@ compile_substep_interface <- function() {
       return Rcpp::List::create(
         Rcpp::_["y"] = solver.state(),
         Rcpp::_["steps"] = (int) schedule.size() - 1,
+        Rcpp::_["rejections"] = (int) solver.get_n_rejections(),
         Rcpp::_["substepped"] = substepped, Rcpp::_["substeps"] = substeps,
         Rcpp::_["fractions_landed"] = fractions_landed,
         Rcpp::_["ascending"] = ascending,
@@ -513,6 +514,154 @@ compile_substep_interface <- function() {
         Rcpp::_["n_steps"] = (int) run.recording().size() - 1,
         Rcpp::_["recorded_rates"] = (int) run.recorded_rates());
     }
+
+    // One substepped step of h from y at t, under inputs extrapolated along
+    // `slope`: the state it keeps, and its error estimate.
+    template <class Stepper, class S>
+    std::pair<std::vector<double>, std::vector<double>>
+    substepped_step_with(S s, double t, double h, std::vector<double> y,
+                         const std::vector<double>& slope) {
+      std::vector<double> inputs, dydt(y.size()), dydt_out(y.size()),
+        yerr(y.size());
+      s.set_ode_state(y.begin(), t);
+      s.subsystem_inputs(inputs);
+      ode::derivs(s, y, dydt, t);
+      Stepper stepper;
+      stepper.resize(y.size());
+      const ode::subsystem_substeps substeps =
+        stepper.choose_substeps(s, t, h, y, dydt, inputs, slope,
+                                control_at(1e-6, "gsl", 1e-12));
+      ode::solved_row<S> row{};
+      stepper.step(s, row, t, h, y, yerr, dydt, dydt_out, &substeps, inputs);
+      return {y, yerr};
+    }
+
+    template <class S>
+    std::pair<std::vector<double>, std::vector<double>>
+    substepped_step(const std::string& method, const S& s, double t, double h,
+                    const std::vector<double>& y,
+                    const std::vector<double>& slope) {
+      return method == "dopri" ?
+        substepped_step_with<ode::DopriStep<S>>(s, t, h, y, slope) :
+        substepped_step_with<ode::Step<S>>(s, t, h, y, slope);
+    }
+
+    // One substepped step of h from t, after a step of the same h, both from
+    // a tight solution: the error the step estimates on the store, and how
+    // far the store it kept lies from that solution at t + h.
+    // [[Rcpp::export]]
+    Rcpp::List store_one_step(std::vector<double> pars, std::vector<double> y0,
+                              double t, double h, std::string method) {
+      const auto reference_at = [&](double to) {
+        ode::Solver<StoreP> reference(store<StoreP>(pars), control_at(1e-13));
+        reference.set_state(y0, 0.0);
+        reference.advance_adaptive({0.0, to});
+        return reference.state();
+      };
+      StoreA s = store(pars);
+      std::vector<double> before_inputs, inputs;
+      const std::vector<double> before = reference_at(t - h);
+      s.set_ode_state(before.begin(), t - h);
+      s.subsystem_inputs(before_inputs);
+      const std::vector<double> y = reference_at(t);
+      s.set_ode_state(y.begin(), t);
+      s.subsystem_inputs(inputs);
+      std::vector<double> slope(2);
+      for (size_t q = 0; q < 2; ++q) {
+        slope[q] = (inputs[q] - before_inputs[q]) / h;
+      }
+      const auto [kept, yerr] = substepped_step(method, s, t, h, y, slope);
+      const std::vector<double> end = reference_at(t + h);
+      return Rcpp::List::create(
+        Rcpp::_["estimate"] = std::vector<double>(yerr.begin() + 1, yerr.end()),
+        Rcpp::_["error"] =
+          std::vector<double>{kept[1] - end[1], kept[2] - end[2]});
+    }
+
+    // A tank w filled at a rate x that rises by r a unit of time: the tank
+    // reads the rest only through its inflow, which runs on a line in time.
+    // A step spanning `knot` substeps the tank.
+    struct Tank {
+      using value_type = double;
+      double r = 0.0, knot = 0.0;
+      double x = 0.0, w = 0.0, time = 0.0;
+      size_t ode_size() const { return 2; }
+      double ode_time() const { return time; }
+      template <typename It> It set_ode_state(It it, double time_) {
+        time = time_;
+        x = *it++;
+        w = *it++;
+        return it;
+      }
+      template <typename It> It ode_state(It it) const {
+        *it++ = x; *it++ = w;
+        return it;
+      }
+      template <typename It> It ode_rates(It it) const {
+        *it++ = r; *it++ = x;
+        return it;
+      }
+      ode::state_range subsystem() const { return {1, 1}; }
+      std::vector<double> subsystem_knots(double from, double to) const {
+        return from < knot && knot < to ? std::vector<double>{knot}
+                                        : std::vector<double>{};
+      }
+      void subsystem_inputs(std::vector<double>& u) const { u = {x}; }
+      template <class U>
+      void subsystem_rates(double, const std::vector<U>&,
+                           const std::vector<U>& u, std::vector<U>& out) const {
+        out.assign(1, u[0]);
+      }
+    };
+
+    // One substepped step of h from x = 1, w = 0 at t = 0, with no slope to
+    // its inputs: its error estimate.
+    // [[Rcpp::export]]
+    std::vector<double> tank_one_step(double r, double h, std::string method) {
+      Tank s;
+      s.r = r;
+      return substepped_step(method, s, 0.0, h, {1.0, 0.0}, {0.0}).second;
+    }
+
+    // The first step of a run of the tank from x = 1, w = 0, of h, which
+    // substeps the tank across a knot at h / 2: whether it substepped and was
+    // accepted, the state it reached and the rates there, and the step the
+    // rule suggests after it.
+    // [[Rcpp::export]]
+    Rcpp::List tank_first_step(double r, double h, double tol,
+                               std::string method, std::string rule,
+                               double stabilisation) {
+      Tank s;
+      s.r = r;
+      s.knot = h / 2;
+      ode::OdeControl ctl = control_at(tol, rule);
+      ctl.set_stabilisation(stabilisation);
+      ctl.set_step_size_initial(h);
+      ode::Solver<Tank> solver(s, ctl, method_of(method));
+      solver.set_state({1.0, 0.0}, 0.0);
+      solver.step();
+      const std::vector<ode::schedule_row> steps = solver.steps_taken();
+      std::vector<double> y = solver.state(), dydt(2);
+      ode::derivs(s, y, dydt, solver.time());
+      return Rcpp::List::create(
+        Rcpp::_["substepped"] = steps.back().subsystem.has_value(),
+        Rcpp::_["accepted"] = steps.back().step_size == h &&
+          solver.get_n_rejections() == 0,
+        Rcpp::_["y"] = y, Rcpp::_["dydt"] = dydt,
+        Rcpp::_["next"] = solver.get_step_size());
+    }
+
+    // The step the rule suggests after an accepted step of h, at a new
+    // control\'s memory, for an error `yerr` at `y`, read as an estimate of
+    // order `order` at stabilisation `beta`.
+    // [[Rcpp::export]]
+    double rule_step(std::string rule, double tol, double h,
+                     std::vector<double> y, std::vector<double> yerr,
+                     std::vector<double> dydt, int order, double beta) {
+      ode::OdeControl ctl = control_at(tol, rule);
+      return ctl.adjust_step_size_at(
+        order, beta, h, ctl.error_ratio(y.size(), h, y, yerr, dydt));
+    }
   '), verbose = FALSE)
 }
 
@@ -557,6 +706,49 @@ for (rule in rules) testthat::test_that(sprintf("[%s] substepped, the stiff stor
   # It converges on the same answer as its tolerance tightens.
   tight <- store_run(1e-9, 2.0, store_pars, store_y, rule = rule)
   expect_lt(max(abs(tight$y - reference)), 1e-8)
+})
+
+for (method in c("rkck", "dopri")) testthat::test_that(sprintf("[%s] a substepped step's coupling error is near the error of the store it keeps", method), {
+  compile_substep_interface()
+  # The slow store follows its inputs over a step rather than settling onto
+  # them, so the corrector's miss reaches the store whole. The gap unweighed is
+  # two to seven times the store's error here.
+  for (t in c(0.3, 0.7, 1.2)) {
+    r <- store_one_step(slow, store_y, t, 0.01, method)
+    ratio <- abs(r$estimate) / abs(r$error)
+    expect_true(all(ratio > 1 / 3 & ratio < 2), info = sprintf("t = %g", t))
+  }
+})
+
+# The tank's inflow runs on a line, so the stages' inputs lie on the
+# corrector's line and their defect is nil, and the corrector ends where the
+# tank does. With no slope to extrapolate, the predictor holds the inflow at its
+# start, and ends r h^2 / 2 short.
+tank_rate <- 0.05
+tank_h <- 0.1
+tank_gap <- tank_rate * tank_h^2 / 2
+
+for (method in c("rkck", "dopri")) testthat::test_that(sprintf("[%s] where the stages' inputs lie on the corrector's line, the coupling error is the weighed gap", method), {
+  compile_substep_interface()
+  estimate <- tank_one_step(tank_rate, tank_h, method)
+  expect_lt(abs(estimate[1]), 1e-15)
+  expect_equal(estimate[2], tank_gap / 6, tolerance = 1e-9)
+})
+
+for (method in c("rkck", "dopri")) for (rule in rules) testthat::test_that(sprintf("[%s, %s] a step whose coupling error sets it is followed by the step its order and stabilisation give", method, rule), {
+  compile_substep_interface()
+  # A stabilisation below coupling_error_stabilisation gives way to it, and
+  # one above it stands. The error on the tank sets the step: the rest's is
+  # nil, its rate constant.
+  for (stabilisation in c(0, 0.04, 0.1)) {
+    run <- tank_first_step(tank_rate, tank_h, 1e-4, method, rule, stabilisation)
+    expect_true(run$substepped)
+    expect_true(run$accepted)
+    expected <- rule_step(rule, 1e-4, tank_h, run$y, c(0, tank_gap / 6),
+                          run$dydt, 3L, max(stabilisation, 0.04))
+    expect_equal(run$`next`, expected, tolerance = 1e-9,
+                 info = sprintf("stabilisation %g", stabilisation))
+  }
 })
 
 for (rule in rules) testthat::test_that(sprintf("[%s] a store the population takes nothing from keeps substepping", rule), {
