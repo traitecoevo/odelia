@@ -2293,6 +2293,53 @@ void test_callback_single_step_driving() {
   check(contract, "and the same under RKCK");
 }
 
+// With step_size_max infinite and an error estimate of zero, each accepted step
+// grows the next, and unbounded steps carry the clock past the largest double.
+// The step is refused before its stages run, naming the step size; a stage at a
+// non-finite time would otherwise be refused by the model, and the run would end
+// blaming its state. Bounded by a finite time, the same run reaches it.
+void test_unbounded_step_growth_is_refused() {
+  using odelia::ode::Method;
+  const double inf = std::numeric_limits<double>::infinity();
+  auto still = [](double t, const State&, State& dydt) {
+    if (!std::isfinite(t)) {
+      odelia::util::stop_domain("t = " + odelia::util::format_double(t) +
+                                " is not finite");
+    }
+    dydt[0] = 0.0;
+  };
+  odelia::ode::OdeControl control(1e-6, 1e-6, 1.0, 0.0, 1e-12, inf, 1e-2);
+  for (Method m : {Method::rkck, Method::dopri, Method::rodas, Method::ros34pw2}) {
+    const std::string at = " [" + std::string(odelia::ode::method_name(m)) + "]";
+    odelia::ode::Solver<CallbackSystem> s(CallbackSystem(still, State{1.0}, 0.0),
+                                          control, m);
+    bool threw = false;
+    std::string msg;
+    try {
+      for (int i = 0; i < 2000; ++i) {
+        s.step(inf);
+      }
+    } catch (const std::runtime_error& e) {
+      threw = true;
+      msg = e.what();
+    }
+    check(threw && msg.find("step_size_max") != std::string::npos &&
+              msg.find("invalid state") == std::string::npos,
+          "a step grown past the largest time is refused, naming step_size_max" + at);
+    check(std::isfinite(s.time()) && s.state() == State{1.0},
+          "and the run is left on its last finite step" + at);
+    if (!threw || msg.find("step_size_max") == std::string::npos) {
+      std::printf("       (raised: %s)\n", msg.c_str());
+    }
+
+    odelia::ode::Solver<CallbackSystem> b(CallbackSystem(still, State{1.0}, 0.0),
+                                          control, m);
+    b.advance_adaptive(std::vector<double>{0.0, 1e308});
+    check(b.time() == 1e308 && b.state() == State{1.0},
+          "bounded by a finite time, the same run reaches it" + at);
+  }
+}
+
 // W = I/(h*gamma) - J can be singular at an unlucky h. That is a reason to try
 // another step size, not to end the solve.
 void test_singular_w_is_a_rejection() {
@@ -3014,6 +3061,7 @@ int main() {
   test_callback_call_budget();
   test_callback_domain_error_is_a_rejection();
   test_callback_single_step_driving();
+  test_unbounded_step_growth_is_refused();
   test_singular_w_is_a_rejection();
   test_dense_output();
   test_dopri();
