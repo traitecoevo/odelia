@@ -282,6 +282,7 @@ compile_substep_interface <- function() {
       return Rcpp::List::create(
         Rcpp::_["y"] = solver.state(),
         Rcpp::_["steps"] = (int) schedule.size() - 1,
+        Rcpp::_["rejections"] = (int) solver.get_n_rejections(),
         Rcpp::_["substepped"] = substepped, Rcpp::_["substeps"] = substeps,
         Rcpp::_["fractions_landed"] = fractions_landed,
         Rcpp::_["ascending"] = ascending,
@@ -513,6 +514,52 @@ compile_substep_interface <- function() {
         Rcpp::_["n_steps"] = (int) run.recording().size() - 1,
         Rcpp::_["recorded_rates"] = (int) run.recorded_rates());
     }
+
+    // One substepped step of h from t, after a step of the same h, both from
+    // a tight solution: the error the step estimates on the store, and how
+    // far the store it kept lies from that solution at t + h.
+    template <class Stepper>
+    Rcpp::List store_one_step_with(std::vector<double> pars,
+                                   std::vector<double> y0, double t, double h) {
+      const auto reference_at = [&](double to) {
+        ode::Solver<StoreP> reference(store<StoreP>(pars), control_at(1e-13));
+        reference.set_state(y0, 0.0);
+        reference.advance_adaptive({0.0, to});
+        return reference.state();
+      };
+      StoreA s = store(pars);
+      std::vector<double> before_inputs, inputs, dydt(3), dydt_out(3), yerr(3);
+      const std::vector<double> before = reference_at(t - h);
+      s.set_ode_state(before.begin(), t - h);
+      s.subsystem_inputs(before_inputs);
+      std::vector<double> y = reference_at(t);
+      s.set_ode_state(y.begin(), t);
+      s.subsystem_inputs(inputs);
+      ode::derivs(s, y, dydt, t);
+      std::vector<double> slope(2);
+      for (size_t q = 0; q < 2; ++q) {
+        slope[q] = (inputs[q] - before_inputs[q]) / h;
+      }
+      Stepper stepper;
+      stepper.resize(3);
+      const ode::subsystem_substeps substeps =
+        stepper.choose_substeps(s, t, h, y, dydt, inputs, slope,
+                                control_at(1e-6, "gsl", 1e-12));
+      ode::solved_row<StoreA> row{};
+      stepper.step(s, row, t, h, y, yerr, dydt, dydt_out, &substeps, inputs);
+      const std::vector<double> end = reference_at(t + h);
+      return Rcpp::List::create(
+        Rcpp::_["estimate"] = std::vector<double>(yerr.begin() + 1, yerr.end()),
+        Rcpp::_["error"] = std::vector<double>{y[1] - end[1], y[2] - end[2]});
+    }
+
+    // [[Rcpp::export]]
+    Rcpp::List store_one_step(std::vector<double> pars, std::vector<double> y0,
+                              double t, double h, std::string method) {
+      return method == "dopri" ?
+        store_one_step_with<ode::DopriStep<StoreA>>(pars, y0, t, h) :
+        store_one_step_with<ode::Step<StoreA>>(pars, y0, t, h);
+    }
   '), verbose = FALSE)
 }
 
@@ -557,6 +604,18 @@ for (rule in rules) testthat::test_that(sprintf("[%s] substepped, the stiff stor
   # It converges on the same answer as its tolerance tightens.
   tight <- store_run(1e-9, 2.0, store_pars, store_y, rule = rule)
   expect_lt(max(abs(tight$y - reference)), 1e-8)
+})
+
+for (method in c("rkck", "dopri")) testthat::test_that(sprintf("[%s] a substepped step's coupling error is near the error of the store it keeps", method), {
+  compile_substep_interface()
+  # The slow store follows its inputs over a step rather than settling onto
+  # them, so the corrector's miss reaches the store whole. The gap unweighed is
+  # two to seven times the store's error here.
+  for (t in c(0.3, 0.7, 1.2)) {
+    r <- store_one_step(slow, store_y, t, 0.01, method)
+    ratio <- abs(r$estimate) / abs(r$error)
+    expect_true(all(ratio > 1 / 3 & ratio < 2), info = sprintf("t = %g", t))
+  }
 })
 
 for (rule in rules) testthat::test_that(sprintf("[%s] a store the population takes nothing from keeps substepping", rule), {

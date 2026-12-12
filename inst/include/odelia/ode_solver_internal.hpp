@@ -256,15 +256,17 @@ private:
   // accepted: in the control's norm, the subsystem's part of the error exceeds
   // the rest's, and would have been smaller as the coupling error of
   // substepping -- the one the step measured where it substepped, and otherwise
-  // the gap's share of it: coupling_gap_weight of half the step times how far
-  // the inputs at t + h missed the line along the input slope, which is the gap
-  // where the subsystem moves with its inputs one for one. Under the gsl rule's
-  // max norm that is the stepper's error on
-  // the subsystem exceeding both the rest's and the coupling error; under the
-  // hairer rule's RMS, the sums of squares compare, so a subsystem of a few
-  // components among many sets the step only where its error is large enough
-  // to. Each part is read at the levels the step's `tolerance_scales` scaled.
-  // False under the implicit steppers, which measure none of these.
+  // half the step times how far the inputs at t + h missed the line along the
+  // input slope. That is the gap where the subsystem moves with its inputs one
+  // for one, unweighed: it stands in for the larger of the weighed gap and the
+  // defect, which it does not estimate, so a step substeps only where the
+  // stepper's own error clears the most substepping could carry. Under the gsl
+  // rule's max norm that is the stepper's error on the subsystem exceeding both
+  // the rest's and the coupling error; under the hairer rule's RMS, the sums of
+  // squares compare, so a subsystem of a few components among many sets the
+  // step only where its error is large enough to. Each part is read at the
+  // levels the step's `tolerance_scales` scaled. False under the implicit
+  // steppers, which measure none of these.
   bool subsystem_error_sets_step(const System& system, const state_type& u0,
                                  const std::vector<double>& input_slope,
                                  double h, bool substepped,
@@ -1147,7 +1149,7 @@ bool SolverInternal<System>::subsystem_error_sets_step(
       tolerance_scales);
     const double coupling = subsystem_error_ratios(
       system, h, [&](size_t q) {
-        return substepped ? yerr[first + q] : s.coupling_gap_weight * 0.5 * h *
+        return substepped ? yerr[first + q] : 0.5 * h *
           (s.inputs_at_last_stage[q] - u0[q] - h * input_slope[q]);
       }, tolerance_scales).second;
     return own > rest && own > coupling;

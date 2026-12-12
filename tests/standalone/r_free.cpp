@@ -2681,6 +2681,43 @@ void test_controller_switch() {
         "a domain refusal is a rejection under the hairer rule too");
 }
 
+// The rule at an order and stabilisation handed in, as the solver hands those
+// of a substepped subsystem's coupling error: the exponents are the order's
+// under both rules, the stabilisation is read by hairer alone, and the memory is
+// the accepted ratio whichever order and stabilisation adjusted it.
+void test_controller_at_another_order() {
+  using odelia::ode::Controller;
+  odelia::ode::OdeControl gsl(1e-6, 1e-6, 1.0, 0.0, 1e-12, 10.0, 0.1);
+  gsl.set_controller(Controller::gsl);
+  odelia::ode::OdeControl hairer = gsl;
+  hairer.set_controller(Controller::hairer);
+  hairer.set_stabilisation(0.0);
+  const double h = 0.1;
+  check(gsl.adjust_step_size_at(3, 0.04, h, 8.0) == h * (0.9 / std::pow(8.0, 1.0 / 3.0)) &&
+          gsl.step_size_shrank(),
+        "gsl shrinks a rejected step by 0.9 r^(-1/3) at order 3");
+  check(gsl.adjust_step_size_at(3, 0.04, h, 0.01) == h * (0.9 / std::pow(0.01, 1.0 / 4.0)),
+        "gsl grows an accepted step by 0.9 r^(-1/4) at order 3, at any stabilisation");
+  check(hairer.adjust_step_size_at(3, 0.04, h, 8.0) == h * (0.9 / std::pow(8.0, 1.0 / 3.0)) &&
+          hairer.step_size_shrank(),
+        "hairer shrinks a rejected step by 0.9 r^(-1/3) at order 3");
+  hairer.reset_memory();
+  hairer.set_ratio_prev(0.25);
+  const double grown = hairer.adjust_step_size_at(3, 0.04, h, 0.5);
+  check(grown == h * (0.9 * std::pow(0.5, -(1.0 / 3.0 - 0.75 * 0.04)) *
+                     std::pow(0.25, 0.04)),
+        "hairer adjusts an accepted step with the stabilisation handed in");
+  check(hairer.get_ratio_prev() == 0.5,
+        "and remembers its ratio as at the control's own");
+  const State y{1.0, 1.0}, yerr{3e-6, 1e-6}, dydt{0.0, 0.0};
+  odelia::ode::OdeControl a = gsl, b = gsl;
+  check(a.adjust_step_size(2, 5, h, y, yerr, dydt) ==
+          b.adjust_step_size_at(5, b.get_stabilisation(), h,
+                                b.error_ratio(2, h, y, yerr, dydt)),
+        "adjust_step_size is the rule at the stepper's order and the control's "
+        "stabilisation");
+}
+
 // The hairer rule remembers the last step's error ratio. That memory must not
 // turn NaN on a state with no components, must not shrink an accepted step past
 // step_size_min, and must not outlive a reset.
@@ -3022,6 +3059,7 @@ int main() {
   test_driver_slopes();
   test_solver_runs();
   test_control_rejects_nonfinite_error();
+  test_controller_at_another_order();
   test_solver_refuses_nonfinite_state();
   test_predicate_rejects_out_of_domain_step();
   test_domain_error_becomes_a_rejection();
