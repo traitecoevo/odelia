@@ -721,6 +721,19 @@ void SolverInternal<System>::step(System& system) {
   // this step turns out not to be one (see OdeControl::get_ratio_prev).
   const double ratio_prev_orig = control.get_ratio_prev();
 
+  // The step the loop below takes first; its retries only shrink it. Unbounded
+  // by step_size_max or time_max, a step that keeps an error estimate of zero
+  // grows by up to 5x a step until it overflows, and no shrink of an infinite
+  // step is finite.
+  if (!util::is_finite(time + std::min(step_size, time_remaining))) {
+    util::stop("Cannot take a step of size " + util::format_double(step_size) +
+               " from t = " + util::format_double(time_orig) +
+               ": it would not end at a finite time. While the error estimate "
+               "is near zero each accepted step grows the next, and "
+               "step_size_max = " +
+               util::format_double(control.get_step_size_max()) +
+               " does not bound the growth");
+  }
 
   // Save y in case of failure in a step (recall that stepper.step
   // changes 'y'). Kept as a member: it is also the start of the step the

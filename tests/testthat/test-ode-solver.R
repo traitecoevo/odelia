@@ -282,6 +282,19 @@ testthat::test_that("domain_error() rejects the step rather than ending the solv
   expect_error(s$advance_adaptive(c(0, 1)), "over the ceiling")
 })
 
+testthat::test_that("a step grown past the largest time is refused, naming step_size_max", {
+  still <- function(t, y) {
+    if (!is.finite(t)) domain_error("t is not finite")
+    0
+  }
+  ctrl <- OdeControl$new()
+  ctrl$set_step_size_max(Inf)
+  s <- OdeSolver$new(still, 1, control = ctrl, method = "rkck")
+  expect_error(for (i in 1:2000) s$step(), "step_size_max = inf")
+  expect_true(is.finite(s$time()))
+  expect_equal(s$state(), 1)
+})
+
 testthat::test_that("the state can be reset at a new length, and the step size read and set", {
   decay <- function(t, y) -y
   ctrl <- OdeControl$new()
