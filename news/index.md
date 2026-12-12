@@ -1,5 +1,28 @@
 # Changelog
 
+## odelia 0.12.8
+
+**A step that would not end at a finite time is refused, naming the step
+size.** With `step_size_max` infinite, an adaptive step not bounded by a
+finite `time_max` ([`step()`](https://rdrr.io/r/stats/step.html) with
+`time_max = Inf`) has nothing to stop its growth while the error
+estimate stays near zero, as it does at a stationary point: each
+accepted step grew the next by up to 5x until the step, or the time it
+ends at, overflowed. The stages were then evaluated at a non-finite
+time, the System refused it, and since no shrink of an infinite step is
+finite the run ended with “Cannot leave an invalid state at t = 6e307: …
+(step size inf is already at the minimum)”, blaming the model. The step
+is now refused before its stages run, with a message that names
+`step_size_max`. It is refused rather than clamped, because a run whose
+steps have grown past the largest double is no longer going anywhere. A
+pinned step (`advance_fixed`) and a scheduled one (`step_by`) take a
+finite interval from their caller and are unaffected. A standalone test
+runs y’ = 0 unbounded under all four steppers, and
+`tests/testthat/test-ode-solver.R` checks it through R.
+
+A **patch** bump: the guard fires only on a step that would not end at a
+finite time, so no number moves.
+
 ## odelia 0.12.7
 
 **A Rosenbrock-W stepper that keeps its Jacobian across steps
