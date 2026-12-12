@@ -2334,8 +2334,8 @@ void test_unbounded_step_growth_is_refused() {
 
     odelia::ode::Solver<CallbackSystem> b(CallbackSystem(still, State{1.0}, 0.0),
                                           control, m);
-    b.advance_adaptive(std::vector<double>{0.0, 1e300});
-    check(b.time() == 1e300 && b.state() == State{1.0},
+    b.advance_adaptive(std::vector<double>{0.0, 1e308});
+    check(b.time() == 1e308 && b.state() == State{1.0},
           "bounded by a finite time, the same run reaches it" + at);
   }
 }
