@@ -39,6 +39,17 @@
 // plain step is cheaper where the subsystem is not stiff, and the solver
 // adjusts a step whose error the coupling error sets as one of
 // coupling_error_order.
+//
+// The weight is the corrector's own miss where the inputs do not depend on the
+// subsystem's state. Where they do, as uptake from a store does, the inputs at
+// the stage at t + h are read at the predictor's end, so the corrector's line
+// carries the predictor's miss, and the coupling error can understate the
+// error of the subsystem the step keeps by two or three times, and by more
+// where the gap passes near zero. The rest of the state is integrated through
+// stages that read the predictor, and the stepper's error on it sees little or
+// none of the predictor's miss: the coupling error is all that bounds it there.
+// Where the coupling is strong, a System tightens its subsystem's tolerance
+// with tolerance_scales (ScalesTolerances).
 
 #include <algorithm>
 #include <array>
@@ -63,10 +74,11 @@ public:
   // The gap's weight in the coupling error: the corrector's miss over the gap
   // where the step is the size of the one before.
   static constexpr double coupling_gap_weight = 1.0 / 6.0;
-  // The order and the stabilisation the step-size rule takes, in place of the
-  // stepper's and the control's, on a step whose error the coupling error
-  // sets. Under gsl the order sets both exponents, -1/3 to shrink and -1/4 to
-  // grow, and the stabilisation is not read.
+  // The order the step-size rule takes in place of the stepper's, and the
+  // least stabilisation it takes, on a step whose error the coupling error
+  // sets: a control's larger stabilisation stands. Under gsl the order sets
+  // both exponents, -1/3 to shrink and -1/4 to grow, and the stabilisation is
+  // not read.
   static constexpr std::size_t coupling_error_order = 3;
   static constexpr double coupling_error_stabilisation = 0.04;
 
