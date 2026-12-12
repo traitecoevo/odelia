@@ -66,7 +66,7 @@ public:
   // The order and the stabilisation the step-size rule takes, in place of the
   // stepper's and the control's, on a step whose error the coupling error
   // sets. Under gsl the order sets both exponents, -1/3 to shrink and -1/4 to
-  // grow, and the stabilisation, which gsl does not read, nothing.
+  // grow, and the stabilisation is not read.
   static constexpr std::size_t coupling_error_order = 3;
   static constexpr double coupling_error_stabilisation = 0.04;
 
