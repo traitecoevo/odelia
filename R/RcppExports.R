@@ -197,8 +197,8 @@ Drivers_set_constant <- function(drivers_xp, driver_name, k) {
     invisible(.Call(`_odelia_Drivers_set_constant`, drivers_xp, driver_name, k))
 }
 
-Drivers_set_variable <- function(drivers_xp, driver_name, x, y) {
-    invisible(.Call(`_odelia_Drivers_set_variable`, drivers_xp, driver_name, x, y))
+Drivers_set_variable <- function(drivers_xp, driver_name, x, y, slopes = "natural") {
+    invisible(.Call(`_odelia_Drivers_set_variable`, drivers_xp, driver_name, x, y, slopes))
 }
 
 Drivers_set_extrapolate <- function(drivers_xp, driver_name, extrapolate) {
@@ -211,6 +211,18 @@ Drivers_evaluate <- function(drivers_xp, driver_name, x) {
 
 Drivers_evaluate_range <- function(drivers_xp, driver_name, x) {
     .Call(`_odelia_Drivers_evaluate_range`, drivers_xp, driver_name, x)
+}
+
+Drivers_deriv <- function(drivers_xp, driver_name, x) {
+    .Call(`_odelia_Drivers_deriv`, drivers_xp, driver_name, x)
+}
+
+Drivers_integral <- function(drivers_xp, driver_name, from, to) {
+    .Call(`_odelia_Drivers_integral`, drivers_xp, driver_name, from, to)
+}
+
+Drivers_get_recipe <- function(drivers_xp, driver_name) {
+    .Call(`_odelia_Drivers_get_recipe`, drivers_xp, driver_name)
 }
 
 Drivers_get_names <- function(drivers_xp) {

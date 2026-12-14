@@ -22,6 +22,9 @@ R6 wrapper for external forcing data (drivers)
     \item \href{#method-Drivers-set_extrapolate}{\code{Drivers$set_extrapolate()}}
     \item \href{#method-Drivers-evaluate}{\code{Drivers$evaluate()}}
     \item \href{#method-Drivers-evaluate_range}{\code{Drivers$evaluate_range()}}
+    \item \href{#method-Drivers-deriv}{\code{Drivers$deriv()}}
+    \item \href{#method-Drivers-integral}{\code{Drivers$integral()}}
+    \item \href{#method-Drivers-get_recipe}{\code{Drivers$get_recipe()}}
     \item \href{#method-Drivers-get_names}{\code{Drivers$get_names()}}
     \item \href{#method-Drivers-clear}{\code{Drivers$clear()}}
     \item \href{#method-Drivers-clone}{\code{Drivers$clone()}}
@@ -66,7 +69,7 @@ R6 wrapper for external forcing data (drivers)
   Set a variable driver from paired vectors.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{Drivers$set_variable(name, x, y)}
+    \preformatted{Drivers$set_variable(name, x, y, slopes = "natural")}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
@@ -75,6 +78,13 @@ R6 wrapper for external forcing data (drivers)
       \item{\code{name}}{Driver variable name.}
       \item{\code{x}}{Numeric vector of input coordinates (e.g., time).}
       \item{\code{y}}{Numeric vector of values corresponding to `x`.}
+      \item{\code{slopes}}{How a variable driver is read between its points: `"natural"`
+(natural cubic spline, the default), `"monotone"` (Fritsch-Carlson cubic,
+never leaving the two values bracketing a span) or `"linear"` (straight
+lines). Beyond the points, when extrapolating, the cubics extend the end
+span's line and `"linear"` holds the end values, as `approx(rule = 2)` does.
+A linear driver has a kink at every point, so a solve that reads it should
+stop at the points.}
     }
     \if{html}{\out{</div>}}
   }
@@ -135,6 +145,70 @@ R6 wrapper for external forcing data (drivers)
     \describe{
       \item{\code{name}}{Driver variable name.}
       \item{\code{x}}{Numeric vector of input coordinates (e.g., time).}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Drivers-deriv"></a>}}
+\if{latex}{\out{\hypertarget{method-Drivers-deriv}{}}}
+\subsection{\code{Drivers$deriv()}}{
+  The derivative of a driver at each input value. A linear
+  driver's is taken from the right of a point, is zero beyond the points,
+  and refuses an input outside them unless extrapolating.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Drivers$deriv(name, x)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{name}}{Driver variable name.}
+      \item{\code{x}}{Numeric vector of input coordinates (e.g., time).}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Drivers-integral"></a>}}
+\if{latex}{\out{\hypertarget{method-Drivers-integral}{}}}
+\subsection{\code{Drivers$integral()}}{
+  The exact integral of a driver from `from` to `to`.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Drivers$integral(name, from, to)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{name}}{Driver variable name.}
+      \item{\code{from, to}}{Bounds of an integral.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Drivers-get_recipe"></a>}}
+\if{latex}{\out{\hypertarget{method-Drivers-get_recipe}{}}}
+\subsection{\code{Drivers$get_recipe()}}{
+  What a driver was built from: `list(value = )` for a
+  constant, `list(x = , y = , slopes = , extrapolate = )` for a series.
+  Passing these back to `set_constant()`, or to `set_variable()` and
+  `set_extrapolate()`, rebuilds it exactly.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Drivers$get_recipe(name)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{name}}{Driver variable name.}
     }
     \if{html}{\out{</div>}}
   }

@@ -571,15 +571,16 @@ BEGIN_RCPP
 END_RCPP
 }
 // Drivers_set_variable
-void Drivers_set_variable(SEXP drivers_xp, std::string driver_name, Rcpp::NumericVector x, Rcpp::NumericVector y);
-RcppExport SEXP _odelia_Drivers_set_variable(SEXP drivers_xpSEXP, SEXP driver_nameSEXP, SEXP xSEXP, SEXP ySEXP) {
+void Drivers_set_variable(SEXP drivers_xp, std::string driver_name, Rcpp::NumericVector x, Rcpp::NumericVector y, std::string slopes);
+RcppExport SEXP _odelia_Drivers_set_variable(SEXP drivers_xpSEXP, SEXP driver_nameSEXP, SEXP xSEXP, SEXP ySEXP, SEXP slopesSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< SEXP >::type drivers_xp(drivers_xpSEXP);
     Rcpp::traits::input_parameter< std::string >::type driver_name(driver_nameSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type x(xSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type y(ySEXP);
-    Drivers_set_variable(drivers_xp, driver_name, x, y);
+    Rcpp::traits::input_parameter< std::string >::type slopes(slopesSEXP);
+    Drivers_set_variable(drivers_xp, driver_name, x, y, slopes);
     return R_NilValue;
 END_RCPP
 }
@@ -618,6 +619,45 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< std::string >::type driver_name(driver_nameSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type x(xSEXP);
     rcpp_result_gen = Rcpp::wrap(Drivers_evaluate_range(drivers_xp, driver_name, x));
+    return rcpp_result_gen;
+END_RCPP
+}
+// Drivers_deriv
+Rcpp::NumericVector Drivers_deriv(SEXP drivers_xp, std::string driver_name, Rcpp::NumericVector x);
+RcppExport SEXP _odelia_Drivers_deriv(SEXP drivers_xpSEXP, SEXP driver_nameSEXP, SEXP xSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type drivers_xp(drivers_xpSEXP);
+    Rcpp::traits::input_parameter< std::string >::type driver_name(driver_nameSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type x(xSEXP);
+    rcpp_result_gen = Rcpp::wrap(Drivers_deriv(drivers_xp, driver_name, x));
+    return rcpp_result_gen;
+END_RCPP
+}
+// Drivers_integral
+double Drivers_integral(SEXP drivers_xp, std::string driver_name, double from, double to);
+RcppExport SEXP _odelia_Drivers_integral(SEXP drivers_xpSEXP, SEXP driver_nameSEXP, SEXP fromSEXP, SEXP toSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type drivers_xp(drivers_xpSEXP);
+    Rcpp::traits::input_parameter< std::string >::type driver_name(driver_nameSEXP);
+    Rcpp::traits::input_parameter< double >::type from(fromSEXP);
+    Rcpp::traits::input_parameter< double >::type to(toSEXP);
+    rcpp_result_gen = Rcpp::wrap(Drivers_integral(drivers_xp, driver_name, from, to));
+    return rcpp_result_gen;
+END_RCPP
+}
+// Drivers_get_recipe
+Rcpp::List Drivers_get_recipe(SEXP drivers_xp, std::string driver_name);
+RcppExport SEXP _odelia_Drivers_get_recipe(SEXP drivers_xpSEXP, SEXP driver_nameSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type drivers_xp(drivers_xpSEXP);
+    Rcpp::traits::input_parameter< std::string >::type driver_name(driver_nameSEXP);
+    rcpp_result_gen = Rcpp::wrap(Drivers_get_recipe(drivers_xp, driver_name));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -899,10 +939,13 @@ static const R_CallMethodDef CallEntries[] = {
     {"_odelia_OdeControl_get_stabilisation", (DL_FUNC) &_odelia_OdeControl_get_stabilisation, 1},
     {"_odelia_Drivers_new", (DL_FUNC) &_odelia_Drivers_new, 0},
     {"_odelia_Drivers_set_constant", (DL_FUNC) &_odelia_Drivers_set_constant, 3},
-    {"_odelia_Drivers_set_variable", (DL_FUNC) &_odelia_Drivers_set_variable, 4},
+    {"_odelia_Drivers_set_variable", (DL_FUNC) &_odelia_Drivers_set_variable, 5},
     {"_odelia_Drivers_set_extrapolate", (DL_FUNC) &_odelia_Drivers_set_extrapolate, 3},
     {"_odelia_Drivers_evaluate", (DL_FUNC) &_odelia_Drivers_evaluate, 3},
     {"_odelia_Drivers_evaluate_range", (DL_FUNC) &_odelia_Drivers_evaluate_range, 3},
+    {"_odelia_Drivers_deriv", (DL_FUNC) &_odelia_Drivers_deriv, 3},
+    {"_odelia_Drivers_integral", (DL_FUNC) &_odelia_Drivers_integral, 4},
+    {"_odelia_Drivers_get_recipe", (DL_FUNC) &_odelia_Drivers_get_recipe, 2},
     {"_odelia_Drivers_get_names", (DL_FUNC) &_odelia_Drivers_get_names, 1},
     {"_odelia_Drivers_clear", (DL_FUNC) &_odelia_Drivers_clear, 1},
     {"_odelia_RSteadyState_solve", (DL_FUNC) &_odelia_RSteadyState_solve, 15},
