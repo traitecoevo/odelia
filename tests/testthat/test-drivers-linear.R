@@ -61,6 +61,8 @@ test_that("a linear driver integrates exactly", {
   expect_equal(drv$integral("f", 0.5, 3.5), 0.5 * (2 + 3) / 2 + 2 - 0.5)
   expect_equal(drv$integral("f", 2, 5.5), (1 + -1) / 2 + -1 + 1.5 * (-1 + 0.5) / 2)
   expect_identical(drv$integral("f", 2, 2), 0)
+  expect_identical(drv$integral("f", NA_real_, 2), NA_real_)
+  expect_identical(drv$integral("f", 2, NA_real_), NA_real_)
   expect_error(drv$integral("f", 3, 2), "below the lower bound")
   expect_error(drv$integral("f", -1, 2), "outside of interpolated domain")
 
@@ -83,6 +85,12 @@ test_that("the cubic drivers integrate what they read", {
                    integrate(f, b[1], b[2], subdivisions = 1000L,
                              rel.tol = 1e-13)$value,
                    tolerance = 1e-11, info = paste(slopes, b[1], b[2]))
+    }
+    # A short interval inside a span keeps its relative accuracy.
+    for (w in c(1e-6, 1e-9, 1e-12)) {
+      expect_equal(drv$integral("f", 2, 2 + w),
+                   integrate(f, 2, 2 + w, rel.tol = 1e-14)$value,
+                   tolerance = 1e-13, info = paste(slopes, w))
     }
     # Each span in closed form, h (y0 + y1) / 2 + h^2 (m0 - m1) / 12.
     h <- diff(x)
@@ -213,6 +221,6 @@ test_that("a linear driver reads as plant's linear birth-rate curve", {
     to <- from + rexp(500, 1 / (hi - lo) * 4)
     got <- linear_against_plant(s$x, s$y, u, from, to)
     expect_identical(got$value_odelia, got$value_plant)
-    expect_equal(got$integral_odelia, got$integral_plant, tolerance = 1e-15)
+    expect_identical(got$integral_odelia, got$integral_plant)
   }
 })

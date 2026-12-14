@@ -39,15 +39,19 @@ inline void check_in_domain(double u, double lo, double hi) {
 }
 
 // The integral over [a, b] where that interval is empty or not an interval: zero
-// when a == b, NaN when either bound is NaN (carried through, as a read carries
-// it), and a refusal when b < a.
+// when a == b, the NaN bound itself when either is NaN (so R's NA comes back NA,
+// as it does from a read), and a refusal when b < a.
 inline double integral_unless_ordered(double a, double b) {
   if (b < a)
   {
     util::stop("integral: the upper bound " + util::format_double(b) +
                " is below the lower bound " + util::format_double(a));
   }
-  return a == b ? 0.0 : std::numeric_limits<double>::quiet_NaN();
+  if (a == b)
+  {
+    return 0.0;
+  }
+  return a != a ? a : b;
 }
 
 // The front end every consumer names: hermite_spline<S> from spline.hpp with
@@ -127,9 +131,8 @@ public:
   }
 
   // The exact integral of what eval() reads, over [a, b]: per span, the closed
-  // form h (y0 + y1) / 2 + h^2 (m0 - m1) / 12, or the integral of the Hermite
-  // basis over the part of a span that [a, b] covers; beyond the knots, the end
-  // line eval() extends. Summed in long double. Refuses a bound outside the knots
+  // form h (y0 + y1) / 2 + h^2 (m0 - m1) / 12, or Simpson's rule on the part of a
+  // span that [a, b] covers; beyond the knots, the end line eval() extends. Summed in long double. Refuses a bound outside the knots
   // unless extrapolating, as eval() does. Double knot data only: an integral at an
   // active scalar is not needed by any reader and is not offered.
   double integral(double a, double b) const {
@@ -153,14 +156,6 @@ public:
     auto line = [&](std::size_t k, double p, double q) {
       return (q - p) * (y[k] + m[k] * ((p + q) / 2 - x[k]));
     };
-    // The Hermite basis integrated from the span's start to its local coordinate t,
-    // times h, so that a span's piece is the difference of two of these.
-    auto upto = [&](std::size_t k, double t) {
-      const double h = x[k + 1] - x[k], t2 = t * t, t3 = t2 * t, t4 = t3 * t;
-      return h * (y[k] * (t - t3 + t4 / 2) +
-                  h * m[k] * (t2 / 2 - 2 * t3 / 3 + t4 / 4) +
-                  y[k + 1] * (t3 - t4 / 2) + h * m[k + 1] * (t4 / 4 - t3 / 3));
-    };
     auto piece = [&](double p, double q) {
       const double mid = (p + q) / 2;
       if (mid < x.front()) return line(0, p, q);
@@ -172,7 +167,10 @@ public:
       {
         return h * (y[k] + y[k + 1]) / 2 + h * h * (m[k] - m[k + 1]) / 12;
       }
-      return upto(k, (q - x[k]) / h) - upto(k, (p - x[k]) / h);
+      // Simpson's rule, exact on a cubic. A difference of the antiderivative at
+      // the two ends would cancel to relative error eps h / (q - p).
+      return (q - p) / 6 * (base::eval(p) + 4 * base::eval((p + q) / 2) +
+                            base::eval(q));
     };
     long double total = 0.0;
     double from = a;
