@@ -35,6 +35,8 @@ store_system <- '
       time = src.time;
       fail_after = src.fail_after;
       respond = src.respond;
+      skips = src.skips;
+      skipped = src.skipped;
       pulses = src.pulses;
       compute_rates();
     }
@@ -98,11 +100,18 @@ store_system <- '
       return pulses != nullptr ? pulses->knots(from, to) : std::vector<double>{};
     }
     // With `respond`, the uptake from each layer comes with the state of the
-    // layer where it was read and the slope of the uptake in that state, c x.
+    // layer where it was read and the slope of the uptake in that state, c x;
+    // with `skips` too, a slope of zero at a stage whose slope is not read.
     void subsystem_inputs(std::vector<T>& u) const requires WithSubsystem {
       u = {u1, u2};
       if (respond) {
-        u.insert(u.end(), {w1, w2, T(c * x)});
+        u.insert(u.end(), {w1, w2, extra_read ? T(c * x) : T(0.0)});
+      }
+    }
+    void set_extra_inputs_read(bool read) requires WithSubsystem {
+      extra_read = read || !skips;
+      if (!extra_read && skipped != nullptr) {
+        ++*skipped;
       }
     }
     template <class U>
@@ -123,8 +132,12 @@ store_system <- '
 
     // Past this time the store has NaN rates.
     double fail_after = 1e300;
-    // Whether the store is handed the slope of its uptake in its own state.
+    // Whether the store is handed the slope of its uptake in its own state, and
+    // whether it gives none where the step does not read it, counting those.
     bool respond = false;
+    bool skips = false;
+    bool extra_read = true;
+    int* skipped = nullptr;
     // Pulses of inflow on top of the seasonal one.
     const odelia::drivers::Function* pulses = nullptr;
 
@@ -350,9 +363,13 @@ compile_substep_interface <- function() {
     Rcpp::List store_responding_run(double tol, double t_end,
                                     std::vector<double> pars,
                                     std::vector<double> y0, bool respond,
-                                    std::string rule = "hairer") {
+                                    std::string rule = "hairer",
+                                    bool skips = false) {
       StoreA s = store(pars);
       s.respond = respond;
+      s.skips = skips;
+      int skipped = 0;
+      s.skipped = &skipped;
       ode::OdeControl ctl = control_at(tol, rule);
       ctl.substep_subsystem = true;
       ode::Solver<StoreA> solver(s, ctl);
@@ -372,6 +389,7 @@ compile_substep_interface <- function() {
         Rcpp::_["attempts"] = (int) schedule.size() - 1 +
           (int) solver.get_n_rejections(),
         Rcpp::_["substepped"] = substepped,
+        Rcpp::_["skipped"] = skipped,
         Rcpp::_["recording_replayed"] = replay.state());
     }
 
@@ -1074,6 +1092,13 @@ test_that("a subsystem handed its inputs' slope in its own state takes the fast 
     expect_lt(error(responding$y, reference), 1e-4)
     expect_lt(error(bare$y, reference), 1e-4)
     expect_identical(responding$recording_replayed, responding$y)
+    # Given no slope where the step does not read one, it takes the same steps
+    # to the same place.
+    skipping <- store_responding_run(1e-6, 2, pars, y0, TRUE, rule, TRUE)
+    expect_gt(skipping$skipped, 0)
+    expect_identical(skipping$y, responding$y)
+    expect_identical(skipping$attempts, responding$attempts)
+    expect_identical(skipping$recording_replayed, responding$y)
   }
   # The two converge on one solution.
   expect_lt(error(store_responding_run(1e-11, 2, pars, y0, TRUE)$y, reference), 1e-8)

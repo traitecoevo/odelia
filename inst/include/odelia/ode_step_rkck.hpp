@@ -199,11 +199,13 @@ void Step<System>::step(System& system,
   // A stage's rates, handed the slot it stores what it solves for into. A System
   // that solves for nothing is handed nothing and the branch compiles away.
   auto rates_at = [&](int i, const state_type& at, state_type& into) -> void {
-    if constexpr (SolvesForValues<System>) {
-      ode::derivs(system, at, into, stage_time(i, time, h), solved, i - 1);
-    } else {
-      ode::derivs(system, at, into, stage_time(i, time, h));
-    }
+    evaluate_stage<last_stage>(system, i, substeps != nullptr, [&] {
+      if constexpr (SolvesForValues<System>) {
+        ode::derivs(system, at, into, stage_time(i, time, h), solved, i - 1);
+      } else {
+        ode::derivs(system, at, into, stage_time(i, time, h));
+      }
+    });
     if constexpr (HasSubsystem<System>) {
       this->note_stage(i, system, at);
     }
@@ -407,12 +409,14 @@ void Step<System>::step_adjoint(adjoint_system<System>& active,
     ++recorded_rates;
     auto rates_at = [&](int i, const std::vector<scalar>& at,
                         std::vector<scalar>& into) -> void {
-      if constexpr (SolvesForValues<System>) {
-        ode::derivs(sys, at, into, stage_time(i, time, h), std::as_const(solved),
-                    i - 1);
-      } else {
-        ode::derivs(sys, at, into, stage_time(i, time, h));
-      }
+      evaluate_stage<last_stage>(sys, i, substeps != nullptr, [&] {
+        if constexpr (SolvesForValues<System>) {
+          ode::derivs(sys, at, into, stage_time(i, time, h),
+                      std::as_const(solved), i - 1);
+        } else {
+          ode::derivs(sys, at, into, stage_time(i, time, h));
+        }
+      });
       ++recorded_rates;
     };
     if (substeps == nullptr) {

@@ -354,6 +354,19 @@ concept HasSubsystem =
   s.subsystem_rates(time, y, y, out);
 };
 
+// A subsystem whose inputs past one per component cost the System to compute.
+// An explicit step reads them only at the evaluation at its start, at its last,
+// and, where it substeps, at its stage at t + h; at its other stages it calls
+// `set_extra_inputs_read(false)` before evaluating and `set_extra_inputs_read(true)`
+// after, and the System may then give those inputs as zero. They must be zero,
+// not stale: such a stage's subsystem rates read them against a state they are
+// at, which the System's `subsystem_rates` must make vanish.
+template <typename System>
+concept SkipsExtraInputs = HasSubsystem<System> &&
+  requires(System& s, bool read) {
+  s.set_extra_inputs_read(read);
+};
+
 // A System that fills `scales` with one positive, finite multiplier per
 // component on its tolerance, for an adaptive step starting at `time`.
 template <typename System>

@@ -77,6 +77,23 @@
 namespace odelia {
 namespace ode {
 
+// Evaluates stage i of a step of a stepper whose stage at t + h is `last_stage`,
+// telling a System that SkipsExtraInputs whether the step reads that stage's
+// extra inputs: only at its stage at t + h, and only where it substeps.
+template <int last_stage, class Sys, class Evaluate>
+void evaluate_stage(Sys& sys, int i, bool substepped, Evaluate&& evaluate) {
+  if constexpr (SkipsExtraInputs<Sys>) {
+    struct restore {
+      Sys& sys;
+      ~restore() { sys.set_extra_inputs_read(true); }
+    } after{sys};
+    sys.set_extra_inputs_read(substepped && i == last_stage);
+    evaluate();
+  } else {
+    evaluate();
+  }
+}
+
 template <class Stepper, class System>
 class SubsystemSubsteps {
 public:
