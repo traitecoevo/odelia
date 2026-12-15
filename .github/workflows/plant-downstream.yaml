@@ -9,14 +9,25 @@
 # deterministic runner and resumed runs, invasion fitness, and reverse- and
 # forward-mode gradients. The default baseline is left out because it holds
 # values to 1e-12 recorded on one platform.
+#
+# It runs only where a change can reach plant: the headers, the compiled code,
+# the R code, the package metadata, or this file.
 on:
   push:
     branches:
       - master
+    paths: &plant-paths
+      - 'inst/include/**'
+      - 'src/**'
+      - 'R/**'
+      - 'DESCRIPTION'
+      - 'NAMESPACE'
+      - '.github/workflows/plant-downstream.yaml'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - master
+    paths: *plant-paths
   workflow_dispatch:
 
 name: plant
@@ -39,6 +50,8 @@ jobs:
       R_REMOTES_NO_ERRORS_FROM_WARNINGS: true
       MAKEFLAGS: -j4
       NOT_CRAN: true
+      # plant's DESCRIPTION runs its tests in parallel; the runner has four cores.
+      TESTTHAT_CPUS: 4
 
     steps:
       - uses: actions/checkout@v5

@@ -1,3 +1,8 @@
+# R6 wrappers for the leaf-thermal system and its solver. The drivers and the
+# solver control are odelia's own classes: build them with Drivers$new() and
+# OdeControl$new(), set them as for any odelia model, and pass them to
+# LeafThermalSystem$new() and LeafThermalSolver$new().
+
 LeafThermalSolver <- R6::R6Class(
   "LeafThermalSolver",
   public = list(
