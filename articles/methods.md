@@ -210,6 +210,25 @@ store does, it can understate the error of the subsystem the step keeps
 by two or three times, so a System with strong coupling should tighten
 its subsystem’s tolerance through `tolerance_scales`.
 
+Holding such inputs on a line in time also leaves the subsystem’s
+response to its own state outside the substeps, and where that response
+is fast it limits the step for stability, however small the substeps
+are. A System can close the loop by handing over more inputs than its
+subsystem has components: with each input, the subsystem’s state where
+the input was read and the input’s slope in that state. Its
+`subsystem_rates` then takes the input at the substep’s own state, to
+first order, as $`u + \partial u / \partial w \, (w - w_\text{read})`$,
+and the substeps integrate the fast response themselves. The extra
+inputs travel along the same lines in time as the rest. The slope must
+be the System’s true one, because the coupling error does not detect a
+wrong slope and a long step then keeps a biased solution. The step reads
+the extra inputs only at its first and last evaluations and, where it
+substeps, at its stage at $`t + h`$: at its other stages the subsystem’s
+state is where the inputs were read, so the slope multiplies zero. A
+System whose slopes are costly to compute can declare
+`set_extra_inputs_read`, which the step sets false around those stages,
+and give them as zero there.
+
 ## Drivers
 
 A driver is an external quantity that varies in time, such as air

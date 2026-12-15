@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">odelia</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.13.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.13.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -372,6 +372,26 @@ not depend on the subsystem’s own state. When they do, as uptake from a
 store does, it can understate the error of the subsystem the step keeps
 by two or three times, so a System with strong coupling should tighten
 its subsystem’s tolerance through <code>tolerance_scales</code>.</p>
+<p>Holding such inputs on a line in time also leaves the subsystem’s
+response to its own state outside the substeps, and where that response
+is fast it limits the step for stability, however small the substeps
+are. A System can close the loop by handing over more inputs than its
+subsystem has components: with each input, the subsystem’s state where
+the input was read and the input’s slope in that state. Its
+<code>subsystem_rates</code> then takes the input at the substep’s own
+state, to first order, as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>u</mi><mo>+</mo><mi>∂</mi><mi>u</mi><mi>/</mi><mi>∂</mi><mi>w</mi><mspace width="0.167em"></mspace><mo stretchy="false" form="prefix">(</mo><mi>w</mi><mo>−</mo><msub><mi>w</mi><mtext mathvariant="normal">read</mtext></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">u + \partial u / \partial w \, (w - w_\text{read})</annotation></semantics></math>,
+and the substeps integrate the fast response themselves. The extra
+inputs travel along the same lines in time as the rest. The slope must
+be the System’s true one, because the coupling error does not detect a
+wrong slope and a long step then keeps a biased solution. The step reads
+the extra inputs only at its first and last evaluations and, where it
+substeps, at its stage at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>t</mi><mo>+</mo><mi>h</mi></mrow><annotation encoding="application/x-tex">t + h</annotation></semantics></math>:
+at its other stages the subsystem’s state is where the inputs were read,
+so the slope multiplies zero. A System whose slopes are costly to
+compute can declare <code>set_extra_inputs_read</code>, which the step
+sets false around those stages, and give them as zero there.</p>
 </div>
 <div class="section level2">
 <h2 id="drivers">Drivers<a class="anchor" aria-label="anchor" href="#drivers"></a>

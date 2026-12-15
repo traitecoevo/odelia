@@ -1,5 +1,38 @@
 # Changelog
 
+## odelia 0.13.1
+
+**A System can hand its subsystem the slope of each input in the
+subsystem’s own state.** `subsystem_inputs` may now return more inputs
+than the subsystem has components, where it had to return exactly one
+each. The first per component are the inputs as before, and the rest are
+the System’s own, taken along the same lines in time and read by its
+`subsystem_rates`. A System whose inputs depend on the subsystem’s
+state, as uptake from a store does, hands over the state each input was
+read at and the input’s slope in that state, and takes the input at the
+substep’s own state to first order. The substeps then integrate the
+subsystem’s response to its own state, which under a bare input stayed
+outside them and limited the step for stability. On the stiff store in
+`tests/testthat/test-substeps.R`, with uptake the fast term, this takes
+several times fewer attempts and converges to the same solution. The
+slope must be the true one: the coupling error does not detect a wrong
+slope. The methods article and the header of `ode_substeps.hpp` describe
+it.
+
+**A System can skip the extra inputs at the stages that do not read
+them.** An explicit step reads the inputs past one per component only at
+its first and last evaluations and, where it substeps, at its stage at
+t + h. A System that declares `set_extra_inputs_read(bool)` (the concept
+`SkipsExtraInputs`) is told `false` before each of its other stages and
+`true` after, and may give those inputs as zero there, which takes it to
+the same steps and the same states bit for bit. A System whose slopes
+cost as much to compute as its rates evaluates them at two or three of a
+step’s seven evaluations rather than all seven.
+
+A **patch** bump: an addition. A System that returns one input per
+component, or declares no `set_extra_inputs_read`, steps as before, bit
+for bit.
+
 ## odelia 0.13.0
 
 **The procedural setters are no longer exported.** The 26 functions

@@ -16,12 +16,12 @@ Source:
 
 Falster DS, FitzJohn RG, O'Reilly-Nugent A (2026). odelia: ODE solver
 with automatic differentiation, in C++ header files. R package version
-0.13.0. https://github.com/traitecoevo/odelia
+0.13.1. https://github.com/traitecoevo/odelia
 
     @Manual{odelia,
       title = {{odelia}: ODE solver with automatic differentiation, in C++ header files},
       author = {Daniel S. Falster and Richard G. FitzJohn and Andrew O'Reilly-Nugent},
       year = {2026},
-      note = {R package version 0.13.0},
+      note = {R package version 0.13.1},
       url = {https://github.com/traitecoevo/odelia},
     }

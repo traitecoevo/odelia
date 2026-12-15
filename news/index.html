@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">odelia</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.13.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.13.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -42,6 +42,12 @@
       <small>Source: <a href="https://github.com/traitecoevo/odelia/blob/master/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.13.1" id="odelia-0131">odelia 0.13.1<a class="anchor" aria-label="anchor" href="#odelia-0131"></a></h2>
+<p><strong>A System can hand its subsystem the slope of each input in the subsystem’s own state.</strong> <code>subsystem_inputs</code> may now return more inputs than the subsystem has components, where it had to return exactly one each. The first per component are the inputs as before, and the rest are the System’s own, taken along the same lines in time and read by its <code>subsystem_rates</code>. A System whose inputs depend on the subsystem’s state, as uptake from a store does, hands over the state each input was read at and the input’s slope in that state, and takes the input at the substep’s own state to first order. The substeps then integrate the subsystem’s response to its own state, which under a bare input stayed outside them and limited the step for stability. On the stiff store in <code>tests/testthat/test-substeps.R</code>, with uptake the fast term, this takes several times fewer attempts and converges to the same solution. The slope must be the true one: the coupling error does not detect a wrong slope. The methods article and the header of <code>ode_substeps.hpp</code> describe it.</p>
+<p><strong>A System can skip the extra inputs at the stages that do not read them.</strong> An explicit step reads the inputs past one per component only at its first and last evaluations and, where it substeps, at its stage at t + h. A System that declares <code>set_extra_inputs_read(bool)</code> (the concept <code>SkipsExtraInputs</code>) is told <code>false</code> before each of its other stages and <code>true</code> after, and may give those inputs as zero there, which takes it to the same steps and the same states bit for bit. A System whose slopes cost as much to compute as its rates evaluates them at two or three of a step’s seven evaluations rather than all seven.</p>
+<p>A <strong>patch</strong> bump: an addition. A System that returns one input per component, or declares no <code>set_extra_inputs_read</code>, steps as before, bit for bit.</p>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.13.0" id="odelia-0130">odelia 0.13.0<a class="anchor" aria-label="anchor" href="#odelia-0130"></a></h2>
 <p><strong>The procedural setters are no longer exported.</strong> The 26 functions <code>Drivers_new()</code>, <code>Drivers_set_constant()</code> and the rest of <code>Drivers_*</code>, and <code>OdeControl_new()</code>, <code>OdeControl_set_tol_abs()</code> and the rest of <code>OdeControl_*</code>, duplicated the methods of the R6 classes <code>Drivers</code> and <code>OdeControl</code>, which call them and are unchanged. They stay in the package as internal functions, so code that needs one can reach it as <code>odelia:::OdeControl_set_tol_abs()</code>, but <code>ctrl &lt;- OdeControl$new(); ctrl$set_tol_abs(1e-6)</code> is the supported form. No package in the plant family called them. The leaf-thermal example no longer defines its own copies of the two classes, and uses odelia’s. The package now exports 10 names.</p>
