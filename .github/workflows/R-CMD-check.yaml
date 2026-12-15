@@ -42,6 +42,13 @@ jobs:
       RSPM: ${{ matrix.config.rspm }}
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
+      # The hosted Windows runner has four cores (macOS three). Most test files
+      # compile their own interface with sourceCpp, so the suite is bound by
+      # the compiler; DESCRIPTION's Config/testthat/parallel spreads the files
+      # over this many workers. MAKEFLAGS runs the package's own compiles
+      # side by side, at both installs (R CMD build's and the check's).
+      TESTTHAT_CPUS: 4
+      MAKEFLAGS: -j4
 
     steps:
       - uses: actions/checkout@v3
