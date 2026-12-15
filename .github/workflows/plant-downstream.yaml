@@ -30,6 +30,8 @@ jobs:
   plant-develop:
     runs-on: ubuntu-latest
     name: plant develop against this odelia
+    # The subset takes a few minutes; a run far past that has hung.
+    timeout-minutes: 60
     if: github.event.pull_request.draft == false
 
     env:
