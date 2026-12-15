@@ -29,19 +29,15 @@ reference:
   contents:
   - odelia-package
   - odelia_load_dll
-- title: Low-level wrappers
-  desc: >
-    Thin wrappers over the underlying C++ functions. Most users should prefer
-    the R6 classes above.
-  contents:
-  - low_level_wrappers
 
 articles:
 - title: Articles
   navbar: ~
   contents:
   - odelia
+  - articles/cpp
   - parameter-fitting
   - articles/leaf-thermal
   - articles/reverse-mode
   - articles/forward-mode
+  - articles/methods
