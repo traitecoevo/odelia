@@ -34,6 +34,7 @@ store_system <- '
       }
       time = src.time;
       fail_after = src.fail_after;
+      respond = src.respond;
       pulses = src.pulses;
       compute_rates();
     }
@@ -96,8 +97,13 @@ store_system <- '
       requires WithSubsystem {
       return pulses != nullptr ? pulses->knots(from, to) : std::vector<double>{};
     }
+    // With `respond`, the uptake from each layer comes with the state of the
+    // layer where it was read and the slope of the uptake in that state, c x.
     void subsystem_inputs(std::vector<T>& u) const requires WithSubsystem {
       u = {u1, u2};
+      if (respond) {
+        u.insert(u.end(), {w1, w2, T(c * x)});
+      }
     }
     template <class U>
     void subsystem_rates(double t, const std::vector<U>& w,
@@ -106,6 +112,10 @@ store_system <- '
       store_rates(t, w, out);
       out[0] -= u[0];
       out[1] -= u[1];
+      if (u.size() == 5) {
+        out[0] -= u[4] * (w[0] - u[2]);
+        out[1] -= u[4] * (w[1] - u[3]);
+      }
       if (t > fail_after) {
         out[0] = U(std::nan(""));
       }
@@ -113,6 +123,8 @@ store_system <- '
 
     // Past this time the store has NaN rates.
     double fail_after = 1e300;
+    // Whether the store is handed the slope of its uptake in its own state.
+    bool respond = false;
     // Pulses of inflow on top of the seasonal one.
     const odelia::drivers::Function* pulses = nullptr;
 
@@ -329,6 +341,38 @@ compile_substep_interface <- function() {
         Rcpp::_["steps"] = (int) schedule.size() - 1,
         Rcpp::_["substepped"] = substepped,
         Rcpp::_["schedule_stepped"] = pinned.state());
+    }
+
+    // A run of the store, handed the slope of its uptake in its own state or
+    // not: where it lands, its attempts, how many steps substepped, and what a
+    // replay of its recording lands at.
+    // [[Rcpp::export]]
+    Rcpp::List store_responding_run(double tol, double t_end,
+                                    std::vector<double> pars,
+                                    std::vector<double> y0, bool respond,
+                                    std::string rule = "hairer") {
+      StoreA s = store(pars);
+      s.respond = respond;
+      ode::OdeControl ctl = control_at(tol, rule);
+      ctl.substep_subsystem = true;
+      ode::Solver<StoreA> solver(s, ctl);
+      solver.set_keep_states(true);
+      solver.set_state(y0, 0.0);
+      solver.advance_adaptive({0.0, t_end});
+      const std::vector<ode::schedule_row> schedule = solver.steps_taken();
+      int substepped = 0;
+      for (const ode::schedule_row& row : schedule) {
+        substepped += row.subsystem.has_value();
+      }
+      ode::Solver<StoreA> replay(s, ctl);
+      replay.set_state(y0, 0.0);
+      replay.replay(solver.recording());
+      return Rcpp::List::create(
+        Rcpp::_["y"] = solver.state(),
+        Rcpp::_["attempts"] = (int) schedule.size() - 1 +
+          (int) solver.get_n_rejections(),
+        Rcpp::_["substepped"] = substepped,
+        Rcpp::_["recording_replayed"] = replay.state());
     }
 
     // The error of a step as the rule reads it (OdeControl::error_ratio).
@@ -1012,4 +1056,25 @@ for (rule in rules) testthat::test_that(sprintf("[%s] a step spanning the inflow
   expect_error(store_pulsed_replay_without_substeps(1e-6, slow, store_y,
                                                     pulse_x, pulse_y, rule),
                "carries no substeps")
+})
+
+test_that("a subsystem handed its inputs' slope in its own state takes the fast response in its substeps", {
+  compile_substep_interface()
+  # Uptake c x w is the store's fast term here, about 2000 a unit time against
+  # a population that changes over tens.
+  pars <- c(0.1, 0.1, 50, 1000, 2000)
+  y0 <- c(1.0, 0.5, 0.5)
+  error <- function(y, reference) max(abs(y - reference) / (1 + abs(reference)))
+  reference <- store_responding_run(1e-11, 2, pars, y0, FALSE)$y
+  for (rule in c("hairer", "gsl")) {
+    bare <- store_responding_run(1e-6, 2, pars, y0, FALSE, rule)
+    responding <- store_responding_run(1e-6, 2, pars, y0, TRUE, rule)
+    expect_gt(responding$substepped, 0)
+    expect_lt(responding$attempts, bare$attempts / 3)
+    expect_lt(error(responding$y, reference), 1e-4)
+    expect_lt(error(bare$y, reference), 1e-4)
+    expect_identical(responding$recording_replayed, responding$y)
+  }
+  # The two converge on one solution.
+  expect_lt(error(store_responding_run(1e-11, 2, pars, y0, TRUE)$y, reference), 1e-8)
 })

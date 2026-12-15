@@ -50,6 +50,18 @@
 // none of the predictor's miss: the coupling error is all that bounds it there.
 // Where the coupling is strong, a System tightens its subsystem's tolerance
 // with tolerance_scales (ScalesTolerances).
+//
+// A System whose inputs depend on the subsystem's state can close that loop
+// inside the substeps. Its subsystem_inputs may be longer than the subsystem:
+// the entries past the first per component are the System's own, taken along
+// the same lines, and its subsystem_rates reads them. Handing over, with each
+// input, the subsystem's state where it was read and the input's slope in that
+// state lets the rates take the input at the substep's own state, to first
+// order, where a bare input holds it at the stage's. The subsystem's fastest
+// response to its own state is then integrated by the substeps and no longer
+// limits the step. The slope has to be the System's true one: the coupling
+// error does not see a wrong slope, which biases the solution a long step
+// keeps.
 
 #include <algorithm>
 #include <array>
@@ -228,7 +240,9 @@ subsystem_substeps SubsystemSubsteps<Stepper, System>::choose_substeps(
   requires HasSubsystem<System> {
   const double h = step_size;
   const auto [first, n] = system.subsystem();
-  util::check_length(u0.size(), n);
+  if (u0.size() < n) {
+    util::stop("A subsystem needs at least one input per component");
+  }
   const auto at = static_cast<std::ptrdiff_t>(first);
   const auto last = at + static_cast<std::ptrdiff_t>(n);
   auto rates = rates_on_line(system, time, h, u0,
@@ -313,7 +327,9 @@ std::vector<double> SubsystemSubsteps<Stepper, System>::take_substepped_step(
     RatesAt&& rates_at) const {
   const state_range subsystem = sys.subsystem();
   const auto first = static_cast<std::ptrdiff_t>(subsystem.first);
-  util::check_length(u0.size(), subsystem.size);
+  if (u0.size() < subsystem.size) {
+    util::stop("A subsystem needs at least one input per component");
+  }
   if (substeps.ends.empty() || substeps.ends.back() != 1.0) {
     util::stop("Substeps must end at the step's end");
   }

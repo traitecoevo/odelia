@@ -333,8 +333,11 @@ struct state_range {
 };
 
 // A System with a subsystem: a range of its state whose rates read the rest only
-// through one input per component, so an explicit step (Cash-Karp or
-// Dormand-Prince) can integrate it in substeps of its own under given inputs. A
+// through inputs, so an explicit step (Cash-Karp or Dormand-Prince) can
+// integrate it in substeps of its own under given inputs. `subsystem_inputs`
+// gives one input per component, first, and after them any more the System's
+// `subsystem_rates` reads, such as the inputs' slopes in the subsystem's state
+// (see ode_substeps.hpp); all are taken along a line in time over a step. A
 // step substeps it where the step is past the stepper's stability limit on it,
 // where the stepper's error on it set the size of the step before (both unless
 // OdeControl::substep_subsystem is off), or where the step spans one of
