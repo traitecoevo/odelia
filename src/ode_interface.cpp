@@ -205,13 +205,30 @@ void Drivers_set_constant(SEXP drivers_xp, std::string driver_name, double k) {
   drv->set_constant(driver_name, k);
 }
 
+static drivers::Slopes driver_slopes(const std::string& slopes) {
+  if (slopes == "natural") return drivers::Slopes::natural;
+  if (slopes == "monotone") return drivers::Slopes::monotone;
+  if (slopes == "linear") return drivers::Slopes::linear;
+  Rcpp::stop("Unknown slopes '" + slopes +
+             "'. Use 'natural', 'monotone' or 'linear'.");
+}
+
+static std::string driver_slopes_name(drivers::Slopes slopes) {
+  switch (slopes) {
+  case drivers::Slopes::monotone: return "monotone";
+  case drivers::Slopes::linear: return "linear";
+  default: return "natural";
+  }
+}
+
 // [[Rcpp::export]]
 void Drivers_set_variable(SEXP drivers_xp, std::string driver_name,
-                          Rcpp::NumericVector x, Rcpp::NumericVector y) {
+                          Rcpp::NumericVector x, Rcpp::NumericVector y,
+                          std::string slopes = "natural") {
   auto drv = get_Drivers(drivers_xp);
   std::vector<double> x_vec(x.begin(), x.end());
   std::vector<double> y_vec(y.begin(), y.end());
-  drv->set_variable(driver_name, x_vec, y_vec);
+  drv->set_variable(driver_name, x_vec, y_vec, driver_slopes(slopes));
 }
 
 // [[Rcpp::export]]
@@ -233,6 +250,41 @@ Rcpp::NumericVector Drivers_evaluate_range(SEXP drivers_xp, std::string driver_n
   std::vector<double> x_vec(x.begin(), x.end());
   std::vector<double> result = drv->evaluate_range(driver_name, x_vec);
   return Rcpp::wrap(result);
+}
+
+// [[Rcpp::export]]
+Rcpp::NumericVector Drivers_deriv(SEXP drivers_xp, std::string driver_name,
+                                  Rcpp::NumericVector x) {
+  auto drv = get_Drivers(drivers_xp);
+  Rcpp::NumericVector out(x.size());
+  for (R_xlen_t i = 0; i < x.size(); ++i) {
+    out[i] = drv->deriv(driver_name, x[i]);
+  }
+  return out;
+}
+
+// [[Rcpp::export]]
+double Drivers_integral(SEXP drivers_xp, std::string driver_name, double from,
+                        double to) {
+  return get_Drivers(drivers_xp)->integral(driver_name, from, to);
+}
+
+// What the driver was built from: list(value = ) for a constant, and
+// list(x = , y = , slopes = , extrapolate = ) for a series.
+// [[Rcpp::export]]
+Rcpp::List Drivers_get_recipe(SEXP drivers_xp, std::string driver_name) {
+  const drivers::Function* f =
+    get_Drivers(drivers_xp)->get_function_ptr(driver_name);
+  if (f == nullptr) {
+    Rcpp::stop("No driver named '" + driver_name + "'");
+  }
+  if (f->is_constant()) {
+    return Rcpp::List::create(Rcpp::Named("value") = f->get_y().front());
+  }
+  return Rcpp::List::create(Rcpp::Named("x") = f->get_x(),
+                            Rcpp::Named("y") = f->get_y(),
+                            Rcpp::Named("slopes") = driver_slopes_name(f->slopes()),
+                            Rcpp::Named("extrapolate") = f->extrapolate());
 }
 
 // [[Rcpp::export]]

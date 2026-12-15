@@ -124,6 +124,93 @@ void test_driver_slopes() {
   check(d.evaluate("monotone", 3.0) == 8.0, "and still hits its knots");
 }
 
+// A linear driver: straight between its points, exact at them, holding its end
+// values when extrapolating, and integrated exactly.
+void test_driver_linear() {
+  const std::vector<double> x{0.0, 1.0, 3.0, 4.0};
+  const std::vector<double> y{1.0, 3.0, -1.0, -1.0};
+  odelia::drivers::Function f(x, y, odelia::drivers::Slopes::linear);
+  bool exact = true;
+  for (std::size_t i = 0; i < x.size(); ++i) exact = exact && f.evaluate(x[i]) == y[i];
+  check(exact, "a linear driver hits its knots");
+  check(f.evaluate(0.25) == 1.5 && f.evaluate(2.0) == 1.0,
+        "a linear driver is straight between them");
+  check(f.deriv(1.0) == -2.0 && f.deriv(0.5) == 2.0 && f.deriv(3.0) == 0.0,
+        "its slope is taken from the right at a kink");
+  bool refused = false;
+  try { f.evaluate(4.5); } catch (const std::exception&) { refused = true; }
+  check(refused, "and refuses a read beyond its points by default");
+  f.set_extrapolate(true);
+  check(f.evaluate(-2.0) == 1.0 && f.evaluate(9.0) == -1.0 && f.deriv(-2.0) == 0.0,
+        "and holds its end values when extrapolating");
+  // 2 + 2 - 1 over [0, 4]; 1.25 + 2 - 0.5 over [0.5, 3.5].
+  check(f.integral(0.0, 4.0) == 3.0 && f.integral(0.5, 3.5) == 2.75 &&
+          f.integral(-1.0, 0.0) == 1.0,
+        "and integrates exactly, ends and partial spans included");
+
+  const odelia::drivers::Function g(f.get_x(), f.get_y(), f.slopes());
+  check(g.slopes() == odelia::drivers::Slopes::linear && g.evaluate(2.5) == f.evaluate(2.5),
+        "a linear driver rebuilt from its accessors is linear");
+
+  // A ramp between two flat stretches changes piece at both its ends, and nowhere
+  // inside a flat stretch.
+  const odelia::drivers::Function ramp({0, 1, 2, 3, 4, 5}, {1, 1, 1, 2, 2, 2},
+                                       odelia::drivers::Slopes::linear);
+  check(ramp.knots(-1.0, 6.0) == std::vector<double>{0, 2, 3, 5},
+        "a linear driver's pieces change at the ends of each ramp");
+}
+
+// The right-hand side reads a driver, y' = f(t), so a stepper whose order
+// condition covers polynomials of degree four integrates a linear f exactly
+// between knots, and its whole error comes from the steps that cross one.
+struct Accrue {
+  using value_type = double;
+  const odelia::drivers::Function* f;
+  double y = 0.0, dydt = 0.0, time = 0.0;
+  explicit Accrue(const odelia::drivers::Function* f_) : f(f_) { compute_rates(); }
+  size_t ode_size() const { return 1; }
+  double ode_time() const { return time; }
+  template <class It> It set_ode_state(It it, double t) {
+    y = *it++; time = t; compute_rates(); return it;
+  }
+  void compute_rates() { dydt = f->evaluate(time); }
+  template <class It> It ode_state(It it) const { *it++ = y; return it; }
+  template <class It> It ode_rates(It it) const { *it++ = dydt; return it; }
+};
+
+// A kink inside a step costs the stepper its order: across one, the error
+// falls as h^2; with the knots as step boundaries it is at rounding. The knots
+// sit a third and two thirds of the way along a step at N = 2^k steps, the same
+// place at N and 4N, so the ratio of the errors there is 16 for an error O(h^2).
+void test_driver_linear_order() {
+  const odelia::drivers::Function f({0.0, 1.0 / 3.0, 5.0 / 3.0, 2.0},
+                                    {0.0, 2.0, -1.0, 1.0},
+                                    odelia::drivers::Slopes::linear);
+  const double exact = f.integral(0.0, 2.0);
+  auto error = [&](std::size_t n, bool stop_at_knots) {
+    std::vector<double> times;
+    for (std::size_t i = 0; i <= n; ++i) times.push_back(2.0 * i / n);
+    if (stop_at_knots) {
+      times.push_back(1.0 / 3.0);
+      times.push_back(5.0 / 3.0);
+      std::sort(times.begin(), times.end());
+    }
+    Accrue sys(&f);
+    odelia::ode::Solver<Accrue> s(sys, odelia::ode::OdeControl());
+    s.advance_fixed(times);
+    return std::abs(s.state()[0] - exact);
+  };
+  check(exact == 1.0, "the trapezium gives the hand integral");
+  const double across16 = error(16, false), across64 = error(64, false);
+  const double ratio = across16 / across64;
+  check(ratio > 12.0 && ratio < 20.0,
+        "a step across a kink falls to order 2 (ratio " +
+          std::to_string(ratio) + ")");
+  check(across64 > 1e-6, "and leaves an error far above rounding");
+  check(error(16, true) < 1e-14 && error(64, true) < 1e-14,
+        "the knots as stop times keep the read exact");
+}
+
 // Integrating a real system with no R session anywhere is the whole point.
 // Tolerance-free check: tightening the controller must not move the answer.
 void test_solver_runs() {
@@ -3057,6 +3144,8 @@ int main() {
   test_stop_throws();
   test_interpolator();
   test_driver_slopes();
+  test_driver_linear();
+  test_driver_linear_order();
   test_solver_runs();
   test_control_rejects_nonfinite_error();
   test_controller_at_another_order();
