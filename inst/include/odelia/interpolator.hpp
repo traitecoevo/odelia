@@ -169,8 +169,7 @@ public:
       }
       // Simpson's rule, exact on a cubic. A difference of the antiderivative at
       // the two ends would cancel to relative error eps h / (q - p).
-      return (q - p) / 6 * (base::eval(p) + 4 * base::eval((p + q) / 2) +
-                            base::eval(q));
+      return (q - p) / 6 * (base::eval(p) + 4 * base::eval(mid) + base::eval(q));
     };
     long double total = 0.0;
     double from = a;
@@ -258,16 +257,21 @@ private:
 // there; none is offered.
 class linear_interpolator {
 public:
-  // At least two knots, strictly ascending.
+  // At least two knots, finite and strictly ascending: a span from an infinite
+  // knot has no slope to read.
   void init(const std::vector<double> &x_, const std::vector<double> &y_) {
     util::check_length(y_.size(), x_.size());
     if (x_.size() < 2)
     {
       util::stop("insufficient number of points");
     }
-    for (std::size_t i = 1; i < x_.size(); ++i)
+    for (std::size_t i = 0; i < x_.size(); ++i)
     {
-      if (!(x_[i] > x_[i - 1]))
+      if (!util::is_finite(x_[i]))
+      {
+        util::stop("control points must be finite");
+      }
+      if (i > 0 && !(x_[i] > x_[i - 1]))
       {
         util::stop("control points must be unique and in ascending order");
       }

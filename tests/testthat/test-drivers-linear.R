@@ -170,6 +170,10 @@ test_that("a driver rebuilt from its recipe is the same driver", {
                "insufficient number of points")
   expect_error(drv$set_variable("g", c(0, 1, 1, 2), 1:4, slopes = "linear"),
                "unique and in ascending order")
+  expect_error(drv$set_variable("g", c(0, 1, Inf), 1:3, slopes = "linear"),
+               "must be finite")
+  expect_error(drv$set_variable("g", c(-Inf, 0, 1), 1:3, slopes = "linear"),
+               "must be finite")
 
   # A flat linear series with extrapolation off comes back the same, refusals
   # included.
