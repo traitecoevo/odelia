@@ -81,11 +81,13 @@ public:
     k[0] = dydt_in;
 
     auto rates_at = [&](int i, const state_type& at, state_type& into) -> void {
-      if constexpr (SolvesForValues<System>) {
-        ode::derivs(system, at, into, stage_time(i, time, h), solved, i - 1);
-      } else {
-        ode::derivs(system, at, into, stage_time(i, time, h));
-      }
+      evaluate_stage<last_stage>(system, i, substeps != nullptr, [&] {
+        if constexpr (SolvesForValues<System>) {
+          ode::derivs(system, at, into, stage_time(i, time, h), solved, i - 1);
+        } else {
+          ode::derivs(system, at, into, stage_time(i, time, h));
+        }
+      });
       if constexpr (HasSubsystem<System>) {
         this->note_stage(i, system, at);
       }
@@ -386,12 +388,14 @@ void DopriStep<System>::step_adjoint(adjoint_system<System>& active,
     ++recorded_rates;
     auto rates_at = [&](int i, const std::vector<scalar>& at,
                         std::vector<scalar>& into) -> void {
-      if constexpr (SolvesForValues<System>) {
-        ode::derivs(sys, at, into, stage_time(i, time, h), std::as_const(solved),
-                    i - 1);
-      } else {
-        ode::derivs(sys, at, into, stage_time(i, time, h));
-      }
+      evaluate_stage<last_stage>(sys, i, substeps != nullptr, [&] {
+        if constexpr (SolvesForValues<System>) {
+          ode::derivs(sys, at, into, stage_time(i, time, h),
+                      std::as_const(solved), i - 1);
+        } else {
+          ode::derivs(sys, at, into, stage_time(i, time, h));
+        }
+      });
       ++recorded_rates;
     };
     if (substeps == nullptr) {

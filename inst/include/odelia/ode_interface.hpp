@@ -333,8 +333,11 @@ struct state_range {
 };
 
 // A System with a subsystem: a range of its state whose rates read the rest only
-// through one input per component, so an explicit step (Cash-Karp or
-// Dormand-Prince) can integrate it in substeps of its own under given inputs. A
+// through inputs, so an explicit step (Cash-Karp or Dormand-Prince) can
+// integrate it in substeps of its own under given inputs. `subsystem_inputs`
+// gives one input per component, first, and after them any more the System's
+// `subsystem_rates` reads, such as the inputs' slopes in the subsystem's state
+// (see ode_substeps.hpp); all are taken along a line in time over a step. A
 // step substeps it where the step is past the stepper's stability limit on it,
 // where the stepper's error on it set the size of the step before (both unless
 // OdeControl::substep_subsystem is off), or where the step spans one of
@@ -349,6 +352,19 @@ concept HasSubsystem =
   { s.subsystem_knots(time, time) } -> std::same_as<std::vector<double>>;
   s.subsystem_inputs(out);
   s.subsystem_rates(time, y, y, out);
+};
+
+// A subsystem whose inputs past one per component cost the System to compute.
+// An explicit step reads them only at the evaluation at its start, at its last,
+// and, where it substeps, at its stage at t + h; at its other stages it calls
+// `set_extra_inputs_read(false)` before evaluating and `set_extra_inputs_read(true)`
+// after, and the System may then give those inputs as zero. They must be zero,
+// not stale: such a stage's subsystem rates read them against a state they are
+// at, which the System's `subsystem_rates` must make vanish.
+template <typename System>
+concept SkipsExtraInputs = HasSubsystem<System> &&
+  requires(System& s, bool read) {
+  s.set_extra_inputs_read(read);
 };
 
 // A System that fills `scales` with one positive, finite multiplier per
