@@ -56,7 +56,7 @@ jobs:
         run: |
           sed -i -E \
             -e 's/odelia \([^)]*\)/odelia/g' \
-            -e "s#traitecoevo/odelia@[^,[:space:]]*#local::${GITHUB_WORKSPACE}/odelia#" \
+            -e "s#traitecoevo/odelia@[^,[:space:]]*#odelia=local::${GITHUB_WORKSPACE}/odelia#" \
             plant/DESCRIPTION
           grep -n odelia plant/DESCRIPTION
           echo "plant develop at $(git -C plant rev-parse --short HEAD)"
