@@ -1,5 +1,33 @@
 # Changelog
 
+## odelia 0.13.0
+
+**The procedural setters are no longer exported.** The 26 functions
+`Drivers_new()`, `Drivers_set_constant()` and the rest of `Drivers_*`,
+and `OdeControl_new()`, `OdeControl_set_tol_abs()` and the rest of
+`OdeControl_*`, duplicated the methods of the R6 classes `Drivers` and
+`OdeControl`, which call them and are unchanged. They stay in the
+package as internal functions, so code that needs one can reach it as
+`odelia:::OdeControl_set_tol_abs()`, but
+`ctrl <- OdeControl$new(); ctrl$set_tol_abs(1e-6)` is the supported
+form. No package in the plant family called them. The leaf-thermal
+example no longer defines its own copies of the two classes, and uses
+odelia’s. The package now exports 10 names.
+
+**A methods article, a C++ article, a citation, and a shorter README.**
+The article [Methods and
+references](https://traitecoevo.github.io/odelia/articles/methods.html)
+describes the four steppers, the two error-control rules, event location
+and the substepping of a fast subsystem, with the published source of
+each, which until now were described only in NEWS and the headers. [Your
+own model in
+C++](https://traitecoevo.github.io/odelia/articles/cpp.html) holds the
+README’s former sections on using odelia from C++. `citation("odelia")`
+cites the package. A new CI workflow builds plant’s `develop` branch
+against the odelia under test and runs a subset of plant’s tests.
+
+A **minor** bump: exports are removed. No number moves.
+
 ## odelia 0.12.10
 
 **A driver can be read piecewise-linearly, and every driver has an exact

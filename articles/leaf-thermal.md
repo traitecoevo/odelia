@@ -25,7 +25,7 @@ A model that uses `odelia` is assembled from four files:
 |----|----|
 | `src/leaf_thermal_system.hpp` | The **system**: a C++ class defining the ODE. |
 | `src/leaf_thermal_interface.cpp` | An **Rcpp interface** exposing the system to R. |
-| `R/leaf_thermal_interface.R` | **R6 wrappers** giving a friendly R API. |
+| `R/leaf_thermal_interface.R` | **R6 wrappers** for the system and its solver; the drivers and the solver control are odelia’s own `Drivers` and `OdeControl`. |
 | this article | A runnable demonstration. |
 
 ### The system contract

@@ -12,16 +12,16 @@
 ## Citation
 
 Source:
-[`DESCRIPTION`](https://github.com/traitecoevo/odelia/blob/master/DESCRIPTION)
+[`inst/CITATION`](https://github.com/traitecoevo/odelia/blob/master/inst/CITATION)
 
-Falster D, FitzJohn R, O'Reilly-Nugent A (2026). *odelia: ODE Solver
-with Automatic Differentiation, in C++ Header Files*. R package version
-0.12.10, <https://github.com/traitecoevo/odelia>.
+Falster DS, FitzJohn RG, O'Reilly-Nugent A (2026). odelia: ODE solver
+with automatic differentiation, in C++ header files. R package version
+0.13.0. https://github.com/traitecoevo/odelia
 
-    @Manual{,
-      title = {odelia: ODE Solver with Automatic Differentiation, in C++ Header Files},
-      author = {Daniel Falster and Richard FitzJohn and Andrew O'Reilly-Nugent},
+    @Manual{odelia,
+      title = {{odelia}: ODE solver with automatic differentiation, in C++ header files},
+      author = {Daniel S. Falster and Richard G. FitzJohn and Andrew O'Reilly-Nugent},
       year = {2026},
-      note = {R package version 0.12.10},
+      note = {R package version 0.13.0},
       url = {https://github.com/traitecoevo/odelia},
     }

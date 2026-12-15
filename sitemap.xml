@@ -4,9 +4,11 @@
 <url><loc>https://traitecoevo.github.io/odelia/ARCHITECTURE.html</loc></url>
 <url><loc>https://traitecoevo.github.io/odelia/CLA.html</loc></url>
 <url><loc>https://traitecoevo.github.io/odelia/LICENSE.html</loc></url>
+<url><loc>https://traitecoevo.github.io/odelia/articles/cpp.html</loc></url>
 <url><loc>https://traitecoevo.github.io/odelia/articles/forward-mode.html</loc></url>
 <url><loc>https://traitecoevo.github.io/odelia/articles/index.html</loc></url>
 <url><loc>https://traitecoevo.github.io/odelia/articles/leaf-thermal.html</loc></url>
+<url><loc>https://traitecoevo.github.io/odelia/articles/methods.html</loc></url>
 <url><loc>https://traitecoevo.github.io/odelia/articles/odelia.html</loc></url>
 <url><loc>https://traitecoevo.github.io/odelia/articles/parameter-fitting.html</loc></url>
 <url><loc>https://traitecoevo.github.io/odelia/articles/reverse-mode.html</loc></url>
@@ -20,7 +22,6 @@
 <url><loc>https://traitecoevo.github.io/odelia/reference/OdeSolver.html</loc></url>
 <url><loc>https://traitecoevo.github.io/odelia/reference/domain_error.html</loc></url>
 <url><loc>https://traitecoevo.github.io/odelia/reference/index.html</loc></url>
-<url><loc>https://traitecoevo.github.io/odelia/reference/low_level_wrappers.html</loc></url>
 <url><loc>https://traitecoevo.github.io/odelia/reference/ode_counts.html</loc></url>
 <url><loc>https://traitecoevo.github.io/odelia/reference/ode_solve.html</loc></url>
 <url><loc>https://traitecoevo.github.io/odelia/reference/ode_steady_state.html</loc></url>
