@@ -46,6 +46,12 @@ test_that("a linear driver's derivative is its segment's slope, from the right a
   # At the last knot nothing lies to the right within the domain.
   expect_identical(drv$deriv("f", 7), 1)
   expect_error(drv$deriv("f", 7.5), "outside of interpolated domain")
+  expect_error(drv$deriv("f", -0.5), "outside of interpolated domain")
+  # NA and NaN come back as themselves, as a read carries them.
+  expect_identical(drv$evaluate("f", NA_real_), NA_real_)
+  expect_identical(drv$deriv("f", NA_real_), NA_real_)
+  expect_identical(drv$evaluate("f", NaN), NaN)
+  expect_identical(drv$deriv("f", NaN), NaN)
 
   drv$set_extrapolate("f", TRUE)
   expect_identical(drv$deriv("f", c(-1, 7, 8)), c(0, 0, 0))
@@ -69,11 +75,26 @@ test_that("a linear driver integrates exactly", {
   # Each bound is checked as a read is, so one outside the knots is refused
   # even when the other is NA.
   expect_error(drv$integral("f", NA_real_, 100), "outside of interpolated domain")
+  expect_error(drv$integral("f", -1, NA_real_), "outside of interpolated domain")
+  expect_error(drv$integral("f", 2, 8), "outside of interpolated domain")
 
   drv$set_extrapolate("f", TRUE)
   expect_identical(drv$integral("f", -2, 0), 2)
   expect_identical(drv$integral("f", 7, 10), 6)
   expect_equal(drv$integral("f", -2, 10), 2 + 4.5 + 6)
+  # Both bounds beyond the same end: the end value held.
+  expect_identical(drv$integral("f", -5, -2), 3)
+  expect_identical(drv$integral("f", 8, 10), 4)
+  expect_error(drv$integral("f", 10, 7), "below the lower bound")
+})
+
+test_that("a linear driver on two points, the fewest it takes, reads and integrates", {
+  drv <- Drivers$new()
+  drv$set_variable("f", c(0, 1), c(2, 5), slopes = "linear")
+  expect_identical(drv$evaluate_range("f", c(0, 0.5, 1)), c(2, 3.5, 5))
+  expect_identical(drv$deriv("f", c(0, 0.5, 1)), c(3, 3, 3))
+  expect_identical(drv$integral("f", 0, 1), 3.5)
+  expect_identical(drv$integral("f", 0.5, 1), 2.125)
 })
 
 test_that("the cubic drivers integrate what they read", {
@@ -84,17 +105,22 @@ test_that("the cubic drivers integrate what they read", {
     drv$set_variable("f", x, y, slopes = slopes)
     drv$set_extrapolate("f", TRUE)
     f <- function(u) drv$evaluate_range("f", u)
-    for (b in list(c(0, 6), c(0.2, 0.5), c(1, 5.1), c(-1, 7))) {
+    for (b in list(c(0, 6), c(0.2, 0.5), c(1, 5.1), c(-1, 7), c(-2, -1),
+                   c(7, 8))) {
       expect_equal(drv$integral("f", b[1], b[2]),
                    integrate(f, b[1], b[2], subdivisions = 1000L,
                              rel.tol = 1e-13)$value,
                    tolerance = 1e-11, info = paste(slopes, b[1], b[2]))
     }
-    # A short interval inside a span keeps its relative accuracy.
+    # A short interval keeps its relative accuracy: inside the curved span
+    # [3, 4.2], and straddling the knot at 4.2. Compared per unit width, so the
+    # tolerance stays relative however small the integral.
     for (w in c(1e-6, 1e-9, 1e-12)) {
-      expect_equal(drv$integral("f", 2, 2 + w),
-                   integrate(f, 2, 2 + w, rel.tol = 1e-14)$value,
-                   tolerance = 1e-13, info = paste(slopes, w))
+      for (a in c(3.5, 4.2 - w / 2)) {
+        expect_equal(drv$integral("f", a, a + w) / w,
+                     integrate(f, a, a + w, rel.tol = 1e-14)$value / w,
+                     tolerance = 1e-13, info = paste(slopes, w, a))
+      }
     }
     # Each span in closed form, h (y0 + y1) / 2 + h^2 (m0 - m1) / 12.
     h <- diff(x)
@@ -105,9 +131,17 @@ test_that("the cubic drivers integrate what they read", {
                  tolerance = 1e-14)
   }
   drv <- Drivers$new()
+  drv$set_variable("f", x, y)
+  expect_error(drv$integral("f", -1, 2), "outside of interpolated domain")
+  expect_identical(drv$integral("f", 2, 2), 0)
+  expect_error(drv$integral("f", 3, 2), "below the lower bound")
+  expect_identical(drv$integral("f", NA_real_, 2), NA_real_)
+
   drv$set_constant("k", 2.5)
   expect_identical(drv$integral("k", 1, 3), 5)
   expect_identical(drv$deriv("k", 1), 0)
+  expect_error(drv$integral("k", 3, 1), "below the lower bound")
+  expect_identical(drv$integral("k", NA_real_, 1), NA_real_)
 })
 
 test_that("a driver rebuilt from its recipe is the same driver", {
@@ -237,8 +271,11 @@ test_that("a linear driver reads as plant's linear birth-rate curve", {
     lo <- min(s$x) - 1
     hi <- max(s$x) + 1
     u <- c(s$x, runif(2000, lo, hi), lo, hi)
-    from <- runif(500, lo, hi)
-    to <- from + rexp(500, 1 / (hi - lo) * 4)
+    n <- length(s$x)
+    # Random bounds, then bounds on knots and bounds both beyond one end.
+    from <- c(runif(500, lo, hi), s$x[-n], s$x[1], lo - 2, s$x[n] + 0.5)
+    to <- c(head(from, 500) + rexp(500, 1 / (hi - lo) * 4), s$x[-1], s$x[n],
+            lo - 1, hi + 3)
     got <- linear_against_plant(s$x, s$y, u, from, to)
     expect_identical(got$value_odelia, got$value_plant)
     expect_identical(got$integral_odelia, got$integral_plant)
