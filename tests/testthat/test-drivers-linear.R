@@ -49,6 +49,7 @@ test_that("a linear driver's derivative is its segment's slope, from the right a
 
   drv$set_extrapolate("f", TRUE)
   expect_identical(drv$deriv("f", c(-1, 7, 8)), c(0, 0, 0))
+  expect_identical(drv$deriv("f", 0), 2)
   expect_identical(drv$deriv("f", NA_real_), NA_real_)
 })
 
@@ -65,6 +66,9 @@ test_that("a linear driver integrates exactly", {
   expect_identical(drv$integral("f", 2, NA_real_), NA_real_)
   expect_error(drv$integral("f", 3, 2), "below the lower bound")
   expect_error(drv$integral("f", -1, 2), "outside of interpolated domain")
+  # Each bound is checked as a read is, so one outside the knots is refused
+  # even when the other is NA.
+  expect_error(drv$integral("f", NA_real_, 100), "outside of interpolated domain")
 
   drv$set_extrapolate("f", TRUE)
   expect_identical(drv$integral("f", -2, 0), 2)
@@ -128,6 +132,22 @@ test_that("a driver rebuilt from its recipe is the same driver", {
   expect_identical(drv$get_recipe("k"), list(value = 3))
   expect_error(drv$get_recipe("missing"), "No driver named")
   expect_error(drv$set_variable("f", x, y, slopes = "cubic"), "Unknown slopes")
+  expect_error(drv$set_variable("g", 1, 1, slopes = "linear"),
+               "insufficient number of points")
+  expect_error(drv$set_variable("g", c(0, 1, 1, 2), 1:4, slopes = "linear"),
+               "unique and in ascending order")
+
+  # A flat linear series with extrapolation off comes back the same, refusals
+  # included.
+  drv$set_variable("flat", c(0, 2, 5), c(4, 4, 4), slopes = "linear")
+  recipe <- drv$get_recipe("flat")
+  expect_identical(recipe, list(x = c(0, 2, 5), y = c(4, 4, 4),
+                                slopes = "linear", extrapolate = FALSE))
+  rebuilt <- Drivers$new()
+  rebuilt$set_variable("flat", recipe$x, recipe$y, slopes = recipe$slopes)
+  rebuilt$set_extrapolate("flat", recipe$extrapolate)
+  expect_identical(rebuilt$evaluate_range("flat", c(0, 1, 5)), c(4, 4, 4))
+  expect_error(rebuilt$evaluate("flat", 6), "outside of interpolated domain")
 })
 
 # plant's piecewise-linear birth-rate curve, as it stands in
