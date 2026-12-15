@@ -39,7 +39,7 @@ lz$state()
 lz$rates()
 
 # Set up ODE solver
-ctrl <- OdeControl_new()
+ctrl <- OdeControl$new()
 
 # Advance with adaptive time stepping to time 10000
 runner <- Lorenz_Solver$new(lz$ptr, ctrl$ptr)
@@ -73,7 +73,7 @@ First run with odelia and record time taken to both run and collect output.
 ```{r}
 lz <- LorenzSystem$new(sigma = 10, R = 28, b = 8 / 3)
 lz$set_state(c(1, 1, 1))
-ctrl <- OdeControl_new()
+ctrl <- OdeControl$new()
 runner <- Lorenz_Solver$new(lz$ptr, ctrl$ptr)
 
 times <- seq(0, 1000, by = 0.01)

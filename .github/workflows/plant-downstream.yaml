@@ -1,0 +1,116 @@
+# Builds plant's develop branch against this checkout of odelia and runs a
+# bounded subset of plant's tests, so that a change to odelia that breaks plant
+# is seen before it merges rather than after. plant pins odelia exactly, so the
+# job rewrites the pin in its copy of plant's DESCRIPTION to this checkout.
+#
+# plant's whole suite takes about 40 minutes, so the job runs the files listed
+# in the test step: the solver bindings and their rejections, drivers, events,
+# the supported models (FF16, K93, TF24 with its substepped soil), the
+# deterministic runner and resumed runs, invasion fitness, and reverse- and
+# forward-mode gradients. The default baseline is left out because it holds
+# values to 1e-12 recorded on one platform.
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches:
+      - master
+  workflow_dispatch:
+
+name: plant
+
+# Supersede in-flight runs on the same ref -- see the note in R-CMD-check.yaml.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plant-develop:
+    runs-on: ubuntu-latest
+    name: plant develop against this odelia
+    if: github.event.pull_request.draft == false
+
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      R_REMOTES_NO_ERRORS_FROM_WARNINGS: true
+      MAKEFLAGS: -j4
+      NOT_CRAN: true
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: odelia
+
+      - uses: actions/checkout@v5
+        with:
+          repository: traitecoevo/plant
+          ref: develop
+          path: plant
+
+      # Drop every version requirement on odelia (plant's LinkingTo pins it
+      # exactly, which R CMD INSTALL enforces) and point the Remotes entry at
+      # this checkout, so that phylloptim and plant are both built against it.
+      - name: Point plant at this odelia
+        run: |
+          sed -i -E \
+            -e 's/odelia \([^)]*\)/odelia/g' \
+            -e "s#traitecoevo/odelia@[^,[:space:]]*#local::${GITHUB_WORKSPACE}/odelia#" \
+            plant/DESCRIPTION
+          grep -n odelia plant/DESCRIPTION
+          echo "plant develop at $(git -C plant rev-parse --short HEAD)"
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      # No cache: a cached phylloptim would have been compiled against an
+      # earlier odelia's headers.
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          working-directory: plant
+          extra-packages: any::testthat
+          cache: false
+
+      - name: Install plant
+        run: R CMD INSTALL --no-docs --no-multiarch plant
+
+      - name: Show what was built
+        shell: Rscript {0}
+        run: |
+          for (p in c("odelia", "phylloptim", "plant")) {
+            d <- packageDescription(p)
+            cat(sprintf("%-10s %-10s %s %s\n", p, d$Version,
+                        d$RemoteType %||% "", d$RemoteSha %||% ""))
+          }
+          want <- read.dcf("odelia/DESCRIPTION", "Version")[[1]]
+          if (format(packageVersion("odelia")) != want) {
+            stop("installed odelia is not this checkout's (", want, ")")
+          }
+
+      - name: Test plant (a bounded subset)
+        working-directory: plant
+        shell: Rscript {0}
+        run: |
+          files <- c(
+            "control", "ode-individual-runner", "ode-rejections",
+            "trial-stage-rejection", "extrinsic-drivers", "events",
+            "model-ff16", "model-k93", "model-tf24", "leaf",
+            "tf24-water-budget", "run", "deterministic-patch-runner",
+            "resume-pinned", "schedule-build", "mutant", "run-mutant-constant",
+            "ff16-stand-gradient", "ff16-forward-gradient",
+            "ff16-fitness-gradient", "gradient-ladder-sweep",
+            "tf24-pulse-gradient")
+          found <- sub("^test-(.*)\\.[rR]$", "\\1",
+                       list.files("tests/testthat", "^test-.*\\.[rR]$"))
+          missing <- setdiff(files, found)
+          if (length(missing) > 0) {
+            stop("no such test file in plant: ", paste(missing, collapse = ", "))
+          }
+          testthat::test_dir(
+            "tests/testthat", package = "plant", load_package = "installed",
+            filter = paste0("^(", paste(files, collapse = "|"), ")$"),
+            reporter = testthat::ProgressReporter$new(show_praise = FALSE),
+            stop_on_failure = TRUE)

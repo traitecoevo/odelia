@@ -1,0 +1,21 @@
+# The year the package was built; a checkout read in place has no Packaged.
+year <- sub("-.*", "",
+            if (is.null(meta$Packaged)) format(Sys.Date()) else meta$Packaged)
+note <- sprintf("R package version %s", meta$Version)
+
+bibentry(
+  bibtype = "Manual",
+  key = "odelia",
+  title = "{odelia}: ODE solver with automatic differentiation, in C++ header files",
+  author = c(person("Daniel S.", "Falster"),
+             person("Richard G.", "FitzJohn"),
+             person("Andrew", "O'Reilly-Nugent")),
+  year = year,
+  note = note,
+  url = "https://github.com/traitecoevo/odelia",
+  textVersion = paste0(
+    "Falster DS, FitzJohn RG, O'Reilly-Nugent A (", year, "). ",
+    "odelia: ODE solver with automatic differentiation, in C++ header files. ",
+    note, ". https://github.com/traitecoevo/odelia"),
+  header = "To cite odelia in publications, please use:"
+)
