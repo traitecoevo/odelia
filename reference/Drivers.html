@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">odelia</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.12.9</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.12.10</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -65,6 +65,9 @@
 <li><p><a href="#method-Drivers-set_extrapolate"><code>Drivers$set_extrapolate()</code></a></p></li>
 <li><p><a href="#method-Drivers-evaluate"><code>Drivers$evaluate()</code></a></p></li>
 <li><p><a href="#method-Drivers-evaluate_range"><code>Drivers$evaluate_range()</code></a></p></li>
+<li><p><a href="#method-Drivers-deriv"><code>Drivers$deriv()</code></a></p></li>
+<li><p><a href="#method-Drivers-integral"><code>Drivers$integral()</code></a></p></li>
+<li><p><a href="#method-Drivers-get_recipe"><code>Drivers$get_recipe()</code></a></p></li>
 <li><p><a href="#method-Drivers-get_names"><code>Drivers$get_names()</code></a></p></li>
 <li><p><a href="#method-Drivers-clear"><code>Drivers$clear()</code></a></p></li>
 <li><p><a href="#method-Drivers-clone"><code>Drivers$clone()</code></a></p></li>
@@ -100,7 +103,7 @@
 <h3 id="drivers-set-variable-"><code>Drivers$set_variable()</code><a class="anchor" aria-label="anchor" href="#drivers-set-variable-"></a></h3>
 <p>Set a variable driver from paired vectors.</p><div class="section">
 <h4 id="usage-2">Usage<a class="anchor" aria-label="anchor" href="#usage-2"></a></h4>
-<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Drivers</span><span class="op">$</span><span class="fu">set_variable</span><span class="op">(</span><span class="va">name</span>, <span class="va">x</span>, <span class="va">y</span><span class="op">)</span></span></code></pre></div><p></p></div>
+<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Drivers</span><span class="op">$</span><span class="fu">set_variable</span><span class="op">(</span><span class="va">name</span>, <span class="va">x</span>, <span class="va">y</span>, slopes <span class="op">=</span> <span class="st">"natural"</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-1">Arguments<a class="anchor" aria-label="anchor" href="#arguments-1"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>name</code></dt>
@@ -111,6 +114,15 @@
 
       <dt><code>y</code></dt>
 <dd><p>Numeric vector of values corresponding to `x`.</p></dd>
+
+      <dt><code>slopes</code></dt>
+<dd><p>How a variable driver is read between its points: `"natural"`
+(natural cubic spline, the default), `"monotone"` (Fritsch-Carlson cubic,
+never leaving the two values bracketing a span) or `"linear"` (straight
+lines). Beyond the points, when extrapolating, the cubics extend the end
+span's line and `"linear"` holds the end values, as `approx(rule = 2)` does.
+A linear driver has a kink at every point, so a solve that reads it should
+stop at the points.</p></dd>
 
 
 </dl><p></p></div>
@@ -175,10 +187,69 @@
 
 </div>
 
+<p></p><hr><a id="method-Drivers-deriv"></a><div class="section">
+<h3 id="drivers-deriv-"><code>Drivers$deriv()</code><a class="anchor" aria-label="anchor" href="#drivers-deriv-"></a></h3>
+<p>The derivative of a driver at each input value. A linear
+  driver's is taken from the right of a point, is zero beyond the points,
+  and refuses an input outside them unless extrapolating.</p><div class="section">
+<h4 id="usage-6">Usage<a class="anchor" aria-label="anchor" href="#usage-6"></a></h4>
+<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Drivers</span><span class="op">$</span><span class="fu">deriv</span><span class="op">(</span><span class="va">name</span>, <span class="va">x</span><span class="op">)</span></span></code></pre></div><p></p></div>
+</div><p></p><div class="section">
+<h4 id="arguments-5">Arguments<a class="anchor" aria-label="anchor" href="#arguments-5"></a></h4>
+<p></p><div class="arguments"><dl><dt><code>name</code></dt>
+<dd><p>Driver variable name.</p></dd>
+
+      <dt><code>x</code></dt>
+<dd><p>Numeric vector of input coordinates (e.g., time).</p></dd>
+
+
+</dl><p></p></div>
+</div>
+
+</div>
+
+<p></p><hr><a id="method-Drivers-integral"></a><div class="section">
+<h3 id="drivers-integral-"><code>Drivers$integral()</code><a class="anchor" aria-label="anchor" href="#drivers-integral-"></a></h3>
+<p>The exact integral of a driver from `from` to `to`.</p><div class="section">
+<h4 id="usage-7">Usage<a class="anchor" aria-label="anchor" href="#usage-7"></a></h4>
+<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Drivers</span><span class="op">$</span><span class="fu">integral</span><span class="op">(</span><span class="va">name</span>, <span class="va">from</span>, <span class="va">to</span><span class="op">)</span></span></code></pre></div><p></p></div>
+</div><p></p><div class="section">
+<h4 id="arguments-6">Arguments<a class="anchor" aria-label="anchor" href="#arguments-6"></a></h4>
+<p></p><div class="arguments"><dl><dt><code>name</code></dt>
+<dd><p>Driver variable name.</p></dd>
+
+      <dt><code>from, to</code></dt>
+<dd><p>Bounds of an integral.</p></dd>
+
+
+</dl><p></p></div>
+</div>
+
+</div>
+
+<p></p><hr><a id="method-Drivers-get_recipe"></a><div class="section">
+<h3 id="drivers-get-recipe-"><code>Drivers$get_recipe()</code><a class="anchor" aria-label="anchor" href="#drivers-get-recipe-"></a></h3>
+<p>What a driver was built from: `list(value = )` for a
+  constant, `list(x = , y = , slopes = , extrapolate = )` for a series.
+  Passing these back to `set_constant()`, or to `set_variable()` and
+  `set_extrapolate()`, rebuilds it exactly.</p><div class="section">
+<h4 id="usage-8">Usage<a class="anchor" aria-label="anchor" href="#usage-8"></a></h4>
+<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Drivers</span><span class="op">$</span><span class="fu">get_recipe</span><span class="op">(</span><span class="va">name</span><span class="op">)</span></span></code></pre></div><p></p></div>
+</div><p></p><div class="section">
+<h4 id="arguments-7">Arguments<a class="anchor" aria-label="anchor" href="#arguments-7"></a></h4>
+<p></p><div class="arguments"><dl><dt><code>name</code></dt>
+<dd><p>Driver variable name.</p></dd>
+
+
+</dl><p></p></div>
+</div>
+
+</div>
+
 <p></p><hr><a id="method-Drivers-get_names"></a><div class="section">
 <h3 id="drivers-get-names-"><code>Drivers$get_names()</code><a class="anchor" aria-label="anchor" href="#drivers-get-names-"></a></h3>
 <p>Return names of configured drivers.</p><div class="section">
-<h4 id="usage-6">Usage<a class="anchor" aria-label="anchor" href="#usage-6"></a></h4>
+<h4 id="usage-9">Usage<a class="anchor" aria-label="anchor" href="#usage-9"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Drivers</span><span class="op">$</span><span class="fu">get_names</span><span class="op">(</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div>
 
@@ -187,7 +258,7 @@
 <p></p><hr><a id="method-Drivers-clear"></a><div class="section">
 <h3 id="drivers-clear-"><code>Drivers$clear()</code><a class="anchor" aria-label="anchor" href="#drivers-clear-"></a></h3>
 <p>Remove all configured drivers.</p><div class="section">
-<h4 id="usage-7">Usage<a class="anchor" aria-label="anchor" href="#usage-7"></a></h4>
+<h4 id="usage-10">Usage<a class="anchor" aria-label="anchor" href="#usage-10"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Drivers</span><span class="op">$</span><span class="fu">clear</span><span class="op">(</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div>
 
@@ -196,10 +267,10 @@
 <p></p><hr><a id="method-Drivers-clone"></a><div class="section">
 <h3 id="drivers-clone-"><code>Drivers$clone()</code><a class="anchor" aria-label="anchor" href="#drivers-clone-"></a></h3>
 <p>The objects of this class are cloneable with this method.</p><div class="section">
-<h4 id="usage-8">Usage<a class="anchor" aria-label="anchor" href="#usage-8"></a></h4>
+<h4 id="usage-11">Usage<a class="anchor" aria-label="anchor" href="#usage-11"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Drivers</span><span class="op">$</span><span class="fu">clone</span><span class="op">(</span>deep <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-5">Arguments<a class="anchor" aria-label="anchor" href="#arguments-5"></a></h4>
+<h4 id="arguments-8">Arguments<a class="anchor" aria-label="anchor" href="#arguments-8"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>deep</code></dt>
 <dd><p>Whether to make a deep clone.</p></dd>
 

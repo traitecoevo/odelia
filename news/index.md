@@ -1,5 +1,45 @@
 # Changelog
 
+## odelia 0.12.10
+
+**A driver can be read piecewise-linearly, and every driver has an exact
+integral and derivative.** `Slopes::linear` (`slopes = "linear"` in
+`Drivers$set_variable()`) reads straight lines between a driver’s
+points, exact at them, through the new
+`interpolator::linear_interpolator`. With extrapolation off it refuses a
+read outside the points, as the cubics do; with it on it holds the end
+values, as R’s `approx(rule = 2)` does, where the cubics extend the end
+span’s line. `Function::integral(from, to)` (`Drivers$integral()`) is
+exact for every form: for a linear driver the trapezium on the points
+inside the bounds and the two end pieces, summed in `long double`; for
+the cubics the Hermite closed form per span, h (y0 + y1) / 2 + h^2 (m0 -
+m1) / 12, and Simpson’s rule, exact on a cubic, on partial spans, which
+keeps a short interval’s relative accuracy. A NaN or NA bound comes back
+as itself. `Function::deriv()` (`Drivers$deriv()`) gives the slope; a
+linear driver’s is taken from the right at a point, is zero beyond the
+points when extrapolating, and is refused outside them otherwise,
+whereas the cubics’ does not refuse and reads the end line.
+`is_constant()`, `get_x()`, `get_y()`, `slopes()` and `extrapolate()`
+(`Drivers$get_recipe()`) return everything a driver was built from, so a
+caller that records its drivers rebuilds a linear one as linear.
+`Drivers$set_variable()` also takes `slopes = "monotone"`, which only
+C++ callers could ask for before.
+
+A linear driver has a kink at every interior point, so it is for a
+series whose points a solve lands on as step boundaries (stop times, or
+a schedule through them). A kink inside a step costs the stepper its
+order: a standalone test reading y’ = f(t) under fixed steps finds the
+error falling as h^2 when steps cross the points, and at rounding when
+the points are step boundaries. Drivers are read at a `double` time
+only, so no read carries d(value)/dt through a one-sided slope at a
+point. For plant, whose landscape solvers build each species’ birth rate
+as constant stretches joined by linear ramps and today read it both as a
+monotone spline and as a line of their own, this lets the one curve be
+read one way.
+
+A **patch** bump: an addition. Natural and monotone drivers read bit for
+bit as before, checked on 4,894 reads inside and beyond the points.
+
 ## odelia 0.12.9
 
 **A substepped subsystem’s coupling error no longer overstates the error

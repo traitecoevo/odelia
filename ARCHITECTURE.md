@@ -28,7 +28,7 @@ those above it.
 | `tangent.hpp` | `tangent_scalar<T>`, the forward-mode scalar, and `tangent_lanes<W>`, one lane per direction; refuses a tangent above an adjoint; `tangent_directions` and `tangent_row`, what a forward pass over a run is asked and answers |
 | `adjoint_scalar.hpp` | `adjoint_scalar<T>` and `adjoint_tape<T>`, the reverse-mode scalar and its tape; `visit_active` and `count_active_slots`, the walk over the active values a class holds |
 | `with_slope.hpp` | `with_slope<T>`, a value paired with its slope; no includes |
-| `spline.hpp` → `interpolator.hpp` → `drivers.hpp` | cubic Hermite backend, `hermite_interpolator`, `Drivers` (time-varying forcing) |
+| `spline.hpp` → `interpolator.hpp` → `drivers.hpp` | cubic Hermite backend, `hermite_interpolator` and `linear_interpolator`, `Drivers` (time-varying forcing, read as a natural or monotone cubic or piecewise-linearly, with an exact integral) |
 | `ode_control.hpp` | `OdeControl`: tolerances, step bounds, the most steps an interval may take, the `gsl` / `hairer` controller |
 | `ode_interface.hpp` | the System concepts (`HasOdeTime`, `Rebindable`, `SolvesForValues`, `ChecksState`, `Sweepable`, `TangentSweepable`, `HasSubsystem`, `ScalesTolerances`), `schedule_row`, `step_record`, `be_at_step`, `apply_insertion` |
 | `adjoint.hpp` | `adjoint_batch`, `adjoint_system`, `vector_jacobian_product`, `state_and_parameter_adjoints`: the transpose of one map |

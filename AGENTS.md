@@ -12,8 +12,9 @@ carrying a few directions, under every stepper but ROS34PW2, RODAS
 included), and the implicit steppers’ Jacobian is taken in forward mode,
 all through the vendored
 [XAD](https://github.com/auto-differentiation/xad) library. Time-varying
-external drivers are interpolated with a cubic Hermite spline. A
-right-hand side written in R can be solved by the same steppers.
+external drivers are interpolated with a cubic Hermite spline or
+piecewise-linearly. A right-hand side written in R can be solved by the
+same steppers.
 
 The solver core was first written by Rich FitzJohn inside
 [`plant`](https://github.com/traitecoevo/plant); `odelia` spins it out
