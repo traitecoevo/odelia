@@ -231,13 +231,13 @@ costs <- t(vapply(P, forced_costs, numeric(2)))
 data.frame(P = P, reverse = round(costs[, "reverse"], 1),
            forward = round(costs[, "forward"], 1))
 #>    P reverse forward
-#> 1  1     3.8     1.9
+#> 1  1     3.6     1.7
 #> 2  2     3.6     1.8
 #> 3  4     3.1     1.6
 #> 4  8     2.7     1.4
-#> 5 16     2.3     2.6
-#> 6 32     2.0     4.7
-#> 7 64     1.7     8.1
+#> 5 16     2.3     2.5
+#> 6 32     2.0     4.6
+#> 7 64     1.7     8.0
 ```
 
 On a small System the sweep costs several plain solves whatever `P` is.
