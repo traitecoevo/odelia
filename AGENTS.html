@@ -73,6 +73,8 @@
 <li>
 <code>make test-cpp</code> — build and run the core as plain C++ with no R on the include path (<code>tests/standalone/</code>), and compile every core header on its own; fast, and the guard that keeps the headers R-free. Its <code>layering</code> target also fails if <code>implicit_node.hpp</code> reaches <code>ode_interface.hpp</code>, which a consumer with no solver must not be handed. Its <code>stage_times</code> check, built at <code>-O2</code> under the compiler’s own contraction default, fails if a step, a replay and a sweep do not hand a System the same stage times.</li>
 <li>Everything is C++20. Anything compiled against the headers outside <code>src/</code> (a <code>sourceCpp</code> snippet, a consumer) needs <code>-DXAD_NO_THREADLOCAL -DXAD_USE_STRONG_INLINE</code> to match <code>src/Makevars</code>; the tests take them from <code>odelia_cppflags()</code> in <code>tests/testthat/helper-load-odelia.R</code>.</li>
+<li>
+<strong>Memory safety &amp; sanitizers:</strong> CI enables C++ container bounds checking on every run (<code>R-CMD-check.yaml</code>, <code>standalone-cpp.yaml</code>) and runs monthly ASan + UBSan (<code>sanitizers.yaml</code>; <code>sweep_alloc</code> runs under UBSan only because it overrides global <code>operator new</code>/<code>delete</code>). See <a href="https://github.com/traitecoevo/plant-meta/blob/main/governance/cpp-memory-safety.md" class="external-link">plant-meta’s memory-safety guide</a>.</li>
 </ul></div>
 <div class="section level2">
 <h2 id="gotchas">Gotchas<a class="anchor" aria-label="anchor" href="#gotchas"></a></h2>
