@@ -66,6 +66,21 @@ jobs:
           extra-packages: any::rcmdcheck
           needs: check
 
+      - name: Enable C++ stdlib hardening
+        shell: bash
+        run: |
+          makevars="$RUNNER_TEMP/Makevars"
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            harden="-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE"
+          else
+            harden="-D_GLIBCXX_ASSERTIONS"
+          fi
+          for v in CXX CXX17 CXX20; do
+            flags="${v}FLAGS"
+            echo "$flags = $(R CMD config $flags) $harden" >> "$makevars"
+          done
+          echo "R_MAKEVARS_USER=$makevars" >> "$GITHUB_ENV"
+
       - uses: r-lib/actions/check-r-package@v2
         with:
           args: 'c("--no-manual", "--as-cran")'

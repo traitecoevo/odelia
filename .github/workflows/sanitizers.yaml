@@ -1,0 +1,90 @@
+name: sanitizers
+
+# Monthly ASan + UBSan + libstdc++ assertions run on the standalone C++ core
+# and inside rocker/r-devel-ubsan-clang for the R package suite.
+on:
+  schedule:
+    - cron: '0 4 1 * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  standalone-sanitizers:
+    runs-on: ubuntu-latest
+    name: Standalone C++ (ASan + UBSan)
+    env:
+      ASAN_OPTIONS: detect_leaks=0:print_stacktrace=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # sweep_alloc overrides global operator new/delete, which conflicts with
+      # ASan's allocator interceptors, so it runs under UBSan + libstdc++
+      # assertions while the rest of the standalone binaries run under ASan+UBSan.
+      - name: Run standalone binaries under ASan + UBSan
+        run: |
+          make -C tests/standalone -j4 r_free stage_times root_find event_location rosw \
+            CXX="g++ -fsanitize=address,undefined -fno-omit-frame-pointer" \
+            WARN="-Wall -Wextra -Wno-unused-parameter -D_GLIBCXX_ASSERTIONS"
+          cd tests/standalone
+          ./r_free
+          ./stage_times
+          ./root_find
+          ./event_location
+          ./rosw
+
+      - name: Run sweep_alloc under UBSan
+        run: |
+          make -C tests/standalone clean
+          make -C tests/standalone -j4 sweep_alloc \
+            CXX="g++ -fsanitize=undefined -fno-omit-frame-pointer" \
+            WARN="-Wall -Wextra -Wno-unused-parameter -D_GLIBCXX_ASSERTIONS"
+          ./tests/standalone/sweep_alloc
+
+  r-sanitizers:
+    runs-on: ubuntu-latest
+    name: R package (ASan + UBSan)
+    timeout-minutes: 60
+    container:
+      image: rocker/r-devel-ubsan-clang
+
+    env:
+      R_REMOTES_NO_ERRORS_FROM_WARNINGS: true
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      MAKEFLAGS: -j4
+      ASAN_OPTIONS: detect_leaks=0:print_stacktrace=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git libcurl4-openssl-dev libssl-dev libxml2-dev zlib1g-dev
+
+      - name: Configure stdlib hardening
+        run: |
+          mkdir -p ~/.R
+          cat <<'EOF' > ~/.R/Makevars
+          CXXFLAGS += -D_GLIBCXX_ASSERTIONS
+          CXX17FLAGS += -D_GLIBCXX_ASSERTIONS
+          CXX20FLAGS += -D_GLIBCXX_ASSERTIONS
+          EOF
+
+      - name: Install dependencies and build odelia
+        run: |
+          RBIN=$(command -v RD || command -v R)
+          "$RBIN" --no-init-file -e 'if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes", repos = "https://cloud.r-project.org"); remotes::install_deps(dependencies = TRUE, upgrade = "never")'
+          "$RBIN" CMD INSTALL --no-multiarch .
+
+      - name: Run testthat suite under ASan + UBSan
+        run: |
+          RBIN=$(command -v RD || command -v R)
+          cd tests
+          TESTTHAT_PARALLEL=false NOT_CRAN=true "$RBIN" --no-init-file -e \
+            'library(testthat); library(odelia); cat("odelia from:", find.package("odelia"), "\n"); test_check("odelia", reporter = "summary")'
