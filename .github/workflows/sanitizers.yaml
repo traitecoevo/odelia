@@ -1,7 +1,27 @@
 name: sanitizers
 
-# Monthly ASan + UBSan + libstdc++ assertions run on the standalone C++ core
-# and inside rocker/r-devel-ubsan-clang for the R package suite.
+# Monthly deep C++ memory and undefined-behavior check ("sanitizers").
+#
+# Why this exists:
+#   In C++, bugs like reading past the end of a vector, using freed memory, or
+#   overflowing a signed integer rarely crash cleanly -- they can silently
+#   corrupt numerical results or behave differently across macOS and Linux.
+#
+# What this workflow runs (and what each check catches):
+#   - AddressSanitizer (ASan): catches out-of-bounds memory reads/writes and
+#     use-after-free bugs as tests execute.
+#   - UndefinedBehaviorSanitizer (UBSan): catches signed integer overflow,
+#     invalid type casts, null/misaligned pointers, etc.
+#   - _GLIBCXX_ASSERTIONS: catches out-of-bounds std::vector / std::array
+#     indexing inside GNU's C++ standard library.
+#
+# Why there are two jobs and why this runs monthly:
+#   1. standalone-sanitizers compiles the R-free C++ solver tests directly with
+#      g++ sanitizers (fast, verifies inst/include/ without R).
+#   2. r-sanitizers runs the full R package tests inside rocker/r-devel-ubsan-clang,
+#      where R itself is compiled with ASan + UBSan so odelia.so can load cleanly.
+#   Because sanitizer builds run 2-5x slower than normal builds, this runs
+#   monthly (1st of each month) and manually via "Run workflow", not per PR.
 on:
   schedule:
     - cron: '0 4 1 * *'
@@ -16,15 +36,18 @@ jobs:
     runs-on: ubuntu-latest
     name: Standalone C++ (ASan + UBSan)
     env:
+      # detect_leaks=0 suppresses leak reports from process teardown;
+      # halt_on_error=1 fails immediately with a stack trace on any UB hit.
       ASAN_OPTIONS: detect_leaks=0:print_stacktrace=1
       UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
 
     steps:
       - uses: actions/checkout@v4
 
-      # sweep_alloc overrides global operator new/delete, which conflicts with
-      # ASan's allocator interceptors, so it runs under UBSan + libstdc++
-      # assertions while the rest of the standalone binaries run under ASan+UBSan.
+      # sweep_alloc defines its own global operator new/delete to count heap
+      # allocations during reverse sweeps, which conflicts with ASan's custom
+      # allocator. So the other five standalone binaries run under both ASan
+      # and UBSan here, and sweep_alloc runs under UBSan + bounds checks below.
       - name: Run standalone binaries under ASan + UBSan
         run: |
           make -C tests/standalone -j4 r_free stage_times root_find event_location rosw \
@@ -56,6 +79,8 @@ jobs:
       R_REMOTES_NO_ERRORS_FROM_WARNINGS: true
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       MAKEFLAGS: -j4
+      # detect_leaks=0 avoids false-positive leak reports from R's own
+      # process-lifetime allocations; halt_on_error=1 fails fast on any UB hit.
       ASAN_OPTIONS: detect_leaks=0:print_stacktrace=1
       UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
 
@@ -67,7 +92,9 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends git libcurl4-openssl-dev libssl-dev libxml2-dev zlib1g-dev
 
-      - name: Configure stdlib hardening
+      # Enable GNU libstdc++ container bounds checks alongside the container's
+      # ASan/UBSan flags so out-of-bounds vector/array indexing aborts cleanly.
+      - name: Enable C++ container bounds checking
         run: |
           mkdir -p ~/.R
           cat <<'EOF' > ~/.R/Makevars
