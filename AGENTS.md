@@ -56,6 +56,7 @@ forward pass and when it costs less than a sweep. The System contract is the con
   `sourceCpp` snippet, a consumer) needs `-DXAD_NO_THREADLOCAL -DXAD_USE_STRONG_INLINE`
   to match `src/Makevars`; the tests take them from `odelia_cppflags()` in
   `tests/testthat/helper-load-odelia.R`.
+- **Memory safety & sanitizers:** CI enables C++ container bounds checking on every run (`R-CMD-check.yaml`, `standalone-cpp.yaml`) and runs monthly ASan + UBSan (`sanitizers.yaml`; `sweep_alloc` runs under UBSan only because it overrides global `operator new`/`delete`). See [plant-meta's memory-safety guide](https://github.com/traitecoevo/plant-meta/blob/main/governance/cpp-memory-safety.md).
 
 ## Gotchas
 
