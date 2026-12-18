@@ -243,10 +243,10 @@ Rcpp::List test_param_types(SEXP system_xp) {
   auto params = sys->pars();
   
   // Create active system using double params (should cast to ad_type)
-  auto* sys_active = new ActiveSys(params[0], params[1], params[2]);
+  ActiveSys sys_active(params[0], params[1], params[2]);
   
   // Get params back from active system
-  auto params_active = sys_active->pars();
+  auto params_active = sys_active.pars();
   
   // Test if gradient flows through params
   ad::tape_type tape;
@@ -270,8 +270,6 @@ Rcpp::List test_param_types(SEXP system_xp) {
   tape.computeAdjoints();
   
   double gradient = xad::derivative(test_params[0]);
-  
-  delete sys_active;
   
   return Rcpp::List::create(
     Rcpp::Named("passive_params") = params,

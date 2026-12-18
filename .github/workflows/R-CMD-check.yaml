@@ -66,6 +66,31 @@ jobs:
           extra-packages: any::rcmdcheck
           needs: check
 
+      # Enable C++ container bounds checking on every CI build.
+      # By default, indexing a C++ std::vector past its end (v[i]) does not
+      # raise an error -- it silently reads or corrupts adjacent memory, which
+      # can inject bad numbers without crashing. Turning on the C++ standard
+      # library's built-in checks makes out-of-bounds indexing and invalid
+      # container reads fail immediately with a crash instead:
+      #   - macOS uses Apple's libc++ (_LIBCPP_HARDENING_MODE_EXTENSIVE)
+      #   - Linux and Windows use GNU's libstdc++ (_GLIBCXX_ASSERTIONS)
+      # Kept here in CI's temporary Makevars rather than src/Makevars so
+      # normal user installs pay zero runtime overhead.
+      - name: Enable C++ container bounds checking
+        shell: bash
+        run: |
+          makevars="$RUNNER_TEMP/Makevars"
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            harden="-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE"
+          else
+            harden="-D_GLIBCXX_ASSERTIONS"
+          fi
+          for v in CXX CXX17 CXX20; do
+            flags="${v}FLAGS"
+            echo "$flags = $(R CMD config $flags) $harden" >> "$makevars"
+          done
+          echo "R_MAKEVARS_USER=$makevars" >> "$GITHUB_ENV"
+
       - uses: r-lib/actions/check-r-package@v2
         with:
           args: 'c("--no-manual", "--as-cran")'

@@ -30,8 +30,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Pass -D_GLIBCXX_ASSERTIONS so GNU's C++ standard library turns any
+      # out-of-bounds std::vector / std::array read into an immediate abort
+      # instead of silently reading adjacent memory.
       - name: Build and run the standalone core check
-        run: make -C tests/standalone
+        run: make -C tests/standalone WARN="-Wall -Wextra -Wno-unused-parameter -D_GLIBCXX_ASSERTIONS"
 
       # Belt and braces: the build above already fails if an R header is needed,
       # but this names the offending line rather than reporting "file not found".

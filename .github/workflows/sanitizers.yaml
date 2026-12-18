@@ -1,0 +1,117 @@
+name: sanitizers
+
+# Monthly deep C++ memory and undefined-behavior check ("sanitizers").
+#
+# Why this exists:
+#   In C++, bugs like reading past the end of a vector, using freed memory, or
+#   overflowing a signed integer rarely crash cleanly -- they can silently
+#   corrupt numerical results or behave differently across macOS and Linux.
+#
+# What this workflow runs (and what each check catches):
+#   - AddressSanitizer (ASan): catches out-of-bounds memory reads/writes and
+#     use-after-free bugs as tests execute.
+#   - UndefinedBehaviorSanitizer (UBSan): catches signed integer overflow,
+#     invalid type casts, null/misaligned pointers, etc.
+#   - _GLIBCXX_ASSERTIONS: catches out-of-bounds std::vector / std::array
+#     indexing inside GNU's C++ standard library.
+#
+# Why there are two jobs and why this runs monthly:
+#   1. standalone-sanitizers compiles the R-free C++ solver tests directly with
+#      g++ sanitizers (fast, verifies inst/include/ without R).
+#   2. r-sanitizers runs the full R package tests inside rocker/r-devel-ubsan-clang,
+#      where R itself is compiled with ASan + UBSan so odelia.so can load cleanly.
+#   Because sanitizer builds run 2-5x slower than normal builds, this runs
+#   monthly (1st of each month) and manually via "Run workflow", not per PR.
+on:
+  schedule:
+    - cron: '0 4 1 * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  standalone-sanitizers:
+    runs-on: ubuntu-latest
+    name: Standalone C++ (ASan + UBSan)
+    env:
+      # detect_leaks=0 suppresses leak reports from process teardown;
+      # halt_on_error=1 fails immediately with a stack trace on any UB hit.
+      ASAN_OPTIONS: detect_leaks=0:print_stacktrace=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # sweep_alloc defines its own global operator new/delete to count heap
+      # allocations during reverse sweeps, which conflicts with ASan's custom
+      # allocator. So the other five standalone binaries run under both ASan
+      # and UBSan here, and sweep_alloc runs under UBSan + bounds checks below.
+      - name: Run standalone binaries under ASan + UBSan
+        run: |
+          make -C tests/standalone -j4 r_free stage_times root_find event_location rosw \
+            CXX="g++ -fsanitize=address,undefined -fno-omit-frame-pointer" \
+            WARN="-Wall -Wextra -Wno-unused-parameter -D_GLIBCXX_ASSERTIONS"
+          cd tests/standalone
+          ./r_free
+          ./stage_times
+          ./root_find
+          ./event_location
+          ./rosw
+
+      - name: Run sweep_alloc under UBSan
+        run: |
+          make -C tests/standalone clean
+          make -C tests/standalone -j4 sweep_alloc \
+            CXX="g++ -fsanitize=undefined -fno-omit-frame-pointer" \
+            WARN="-Wall -Wextra -Wno-unused-parameter -D_GLIBCXX_ASSERTIONS"
+          ./tests/standalone/sweep_alloc
+
+  r-sanitizers:
+    runs-on: ubuntu-latest
+    name: R package (ASan + UBSan)
+    timeout-minutes: 60
+    container:
+      image: rocker/r-devel-ubsan-clang
+
+    env:
+      R_REMOTES_NO_ERRORS_FROM_WARNINGS: true
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      MAKEFLAGS: -j4
+      # detect_leaks=0 avoids false-positive leak reports from R's own
+      # process-lifetime allocations; halt_on_error=1 fails fast on any UB hit.
+      ASAN_OPTIONS: detect_leaks=0:print_stacktrace=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git libcurl4-openssl-dev libssl-dev libxml2-dev zlib1g-dev
+
+      # Enable GNU libstdc++ container bounds checks alongside the container's
+      # ASan/UBSan flags so out-of-bounds vector/array indexing aborts cleanly.
+      - name: Enable C++ container bounds checking
+        run: |
+          mkdir -p ~/.R
+          cat <<'EOF' > ~/.R/Makevars
+          CXXFLAGS += -D_GLIBCXX_ASSERTIONS
+          CXX17FLAGS += -D_GLIBCXX_ASSERTIONS
+          CXX20FLAGS += -D_GLIBCXX_ASSERTIONS
+          EOF
+
+      - name: Install dependencies and build odelia
+        run: |
+          RBIN=$(command -v RD || command -v R)
+          "$RBIN" --no-init-file -e 'if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes", repos = "https://cloud.r-project.org"); remotes::install_deps(dependencies = TRUE, upgrade = "never")'
+          "$RBIN" CMD INSTALL --no-multiarch .
+
+      - name: Run testthat suite under ASan + UBSan
+        run: |
+          RBIN=$(command -v RD || command -v R)
+          cd tests
+          TESTTHAT_PARALLEL=false NOT_CRAN=true "$RBIN" --no-init-file -e \
+            'library(testthat); library(odelia); cat("odelia from:", find.package("odelia"), "\n"); test_check("odelia", reporter = "summary")'
